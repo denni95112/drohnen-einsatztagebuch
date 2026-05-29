@@ -73,11 +73,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const panels = container ? Array.from(container.parentElement.querySelectorAll('.panel')) : [];
     
     accordionButtons.forEach((button, index) => {
-        if (index === 0 && panels[index]) {
-            button.classList.add('active');
-            panels[index].classList.add('active');
-        }
-        
         button.addEventListener('click', function() {
             const isCurrentlyActive = this.classList.contains('active');
             

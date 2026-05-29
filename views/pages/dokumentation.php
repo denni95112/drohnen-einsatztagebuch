@@ -55,13 +55,23 @@ $eintraege = $dokumentationModel->getByEinsatzId($einsatz_id, 'DESC');
 
 if (isset($_POST['personal_aktualisieren'])) {
     $personalIds = $_POST['personal'] ?? [];
+    if ($dashboardApiManaged) {
+        $allowedIds = array_flip(array_column(
+            DashboardApiService::getSelectablePersonal(new Personal()),
+            'id'
+        ));
+        $personalIds = array_values(array_filter(
+            array_map('intval', (array) $personalIds),
+            static fn(int $id) => isset($allowedIds[$id])
+        ));
+    }
     $einsatzModel->updatePersonnel($einsatz_id, $personalIds);
     header("Location: /public/index.php?page=dokumentation&einsatz_id=" . $einsatz_id);
     exit;
 }
 
 $personalModel = new Personal();
-$personal_gesamt = $dashboardApiManaged ? DashboardApiService::getPilots() : $personalModel->getAllOrdered();
+$personal_gesamt = DashboardApiService::getSelectablePersonal($personalModel);
 
 $locations = $dashboardApiManaged ? DashboardApiService::getLocations() : [];
 
@@ -89,43 +99,11 @@ $anwesendMap = array_flip($personal_anwesend_ids);
     <?php endif; ?>
 <?php endif; ?>
 
-<?php if (!$einsatz_abgeschlossen): ?>
-
-    <div class="accordion-tabs-container">
-        <button class="accordion">Einsatznummer aktualisieren</button>
-        <?php if (!$dashboardApiManaged): ?>
-        <button class="accordion">Anwesendes Personal aktualisieren</button>
-        <?php endif; ?>
-    </div>
-    
-    <div class="panel">
-        <form method="post">
-            <input type="text" name="einsatznummer" value="<?= htmlspecialchars($einsatz['einsatznummer']) ?>" required>
-            <button type="submit" name="einsatznummer_aktualisieren">Speichern</button>
-        </form>
-    </div>
-
-    <?php if (!$dashboardApiManaged): ?>
-    <div class="panel">
-        <form method="post">
-            <?php 
-            foreach($personal_gesamt as $p): ?>
-                <label>
-                    <input type="checkbox" name="personal[]" value="<?= $p['id'] ?>"
-                    <?= isset($anwesendMap[$p['id']]) ? 'checked' : '' ?>>
-                    <?= htmlspecialchars(($p['vorname'] ?? '').' '.($p['nachname'] ?? '')) ?>
-                </label>
-            <?php endforeach; ?>
-            <button type="submit" name="personal_aktualisieren">Personal speichern</button>
-        </form>
-    </div>
-    <?php endif; ?>
-
-    <h3>Quick Actions</h3>
-    <?php 
-    $personalForDropdown = $dashboardApiManaged ? $personal_gesamt : $personal;
-    $personalOptionsCopilot = '';
-    $personalOptionsPilot = '';
+<?php
+$personalOptionsCopilot = '';
+$personalOptionsPilot = '';
+if (!$einsatz_abgeschlossen) {
+    $personalForDropdown = $dashboardApiManaged ? DashboardApiService::getPilots() : $personal;
     foreach ($personalForDropdown as $p) {
         $name = htmlspecialchars(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? ''));
         if (trim($name) === '') {
@@ -133,12 +111,27 @@ $anwesendMap = array_flip($personal_anwesend_ids);
         }
         $opt = "<option value=\"{$name}\">{$name}</option>\n            ";
         $personalOptionsCopilot .= $opt;
-        // Pilot dropdown: exclude locked pilots when using dashboard API (co-pilot may be locked)
         if (!$dashboardApiManaged || empty($p['is_locked_license'])) {
             $personalOptionsPilot .= $opt;
         }
     }
-    ?>
+}
+$accordionDefaultOpen = $einsatz_abgeschlossen ? 'einsatz-nr' : 'quick-actions';
+?>
+
+<div class="accordion-tabs-container">
+    <?php if (!$einsatz_abgeschlossen): ?>
+        <button type="button" class="accordion<?= $accordionDefaultOpen === 'quick-actions' ? ' active' : '' ?>">Quick Actions</button>
+    <?php endif; ?>
+    <button type="button" class="accordion<?= $accordionDefaultOpen === 'einsatz-nr' ? ' active' : '' ?>">Einsatz-Nr.</button>
+    <?php if (!$einsatz_abgeschlossen): ?>
+        <button type="button" class="accordion">Personal</button>
+    <?php endif; ?>
+</div>
+
+<?php if (!$einsatz_abgeschlossen): ?>
+    <div class="panel panel-quick-actions<?= $accordionDefaultOpen === 'quick-actions' ? ' active' : '' ?>">
+        <div class="quick-actions">
     <?php foreach ($drohnen as $drohne): ?>
         <div class="quick-action" id="drohne-<?= $drohne['id'] ?>" data-drohne-id="<?= $drohne['id'] ?>" data-drohne-name="<?= htmlspecialchars($drohne['name']) ?>">
         <strong><?= htmlspecialchars($drohne['name']) ?></strong><br>
@@ -165,7 +158,7 @@ $anwesendMap = array_flip($personal_anwesend_ids);
 
         Akku:<br>
         <input type="text" class="akku" placeholder="Akku-Nummer" oninput="saveQuickData(this)"><br>
-        <br>   
+        <br>
         <img src="/public/img/flugzeug_start.png" data-status="gelandet" onclick="toggleFlight(this)">
         <img src="/public/img/personensuche.png" onclick="insertQuickText(getDrohnentext(this, ' meldet Person gefunden.'))">
         <img src="/public/img/warnung.png" onclick="insertQuickText(getDrohnentext(this, ' meldet technische Störung.'))">
@@ -174,6 +167,32 @@ $anwesendMap = array_flip($personal_anwesend_ids);
     </div>
 
     <?php endforeach; ?>
+        </div>
+    </div>
+<?php endif; ?>
+
+<div class="panel panel-einsatz-nr<?= $accordionDefaultOpen === 'einsatz-nr' ? ' active' : '' ?>">
+    <form method="post">
+        <input type="text" name="einsatznummer" value="<?= htmlspecialchars($einsatz['einsatznummer']) ?>" required>
+        <button type="submit" name="einsatznummer_aktualisieren">Speichern</button>
+    </form>
+</div>
+
+<?php if (!$einsatz_abgeschlossen): ?>
+    <div class="panel panel-personal">
+        <form method="post" class="form-personal">
+            <div class="personal-checklist">
+                <?php foreach ($personal_gesamt as $p): ?>
+                    <label class="personal-check">
+                        <input type="checkbox" name="personal[]" value="<?= $p['id'] ?>"
+                        <?= isset($anwesendMap[$p['id']]) ? 'checked' : '' ?>>
+                        <?= htmlspecialchars(($p['vorname'] ?? '').' '.($p['nachname'] ?? '')) ?>
+                    </label>
+                <?php endforeach; ?>
+            </div>
+            <button type="submit" name="personal_aktualisieren">Personal speichern</button>
+        </form>
+    </div>
 
     <br><br>
 

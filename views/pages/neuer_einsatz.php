@@ -93,10 +93,14 @@ if (isset($_POST['einsatz_starten'])) {
 }
 
 $personalModel = new Personal();
-if ($dashboardApiManaged) {
-    DashboardApiService::syncPilotsToLocalPersonal($personalModel);
-}
-$personal = $personalModel->getAllOrdered();
+$personal = DashboardApiService::getSelectablePersonal($personalModel);
+usort($personal, function ($a, $b) {
+    $cmp = strcmp((string) ($a['vorname'] ?? ''), (string) ($b['vorname'] ?? ''));
+    if ($cmp !== 0) {
+        return $cmp;
+    }
+    return strcmp((string) ($a['nachname'] ?? ''), (string) ($b['nachname'] ?? ''));
+});
 $einsatzarten = ["Brandeinsatz", "Ölspur", "Öl auf Gewässer", "Personensuche", "Erkundung", "sonst. TH", "Übung"];
 ?>
 <!DOCTYPE html>
@@ -171,11 +175,11 @@ $einsatzarten = ["Brandeinsatz", "Ölspur", "Öl auf Gewässer", "Personensuche"
         </select>
     </label>
 
-    <div style="margin-top: 0.5rem;">
-        <label style="margin-bottom: 1rem; display: block;">Anwesendes Personal:</label>
-        <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+    <div class="personal-field">
+        <span class="personal-field-label">Anwesendes Personal:</span>
+        <div class="personal-checklist">
             <?php foreach ($personal as $p): ?>
-                <label style="margin-bottom: 0;">
+                <label class="personal-check">
                     <input type="checkbox" name="personal[]" value="<?= $p['id'] ?>">
                     <?= htmlspecialchars($p['vorname'] . ' ' . $p['nachname']) ?>
                 </label>

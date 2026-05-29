@@ -1050,16 +1050,29 @@ a:hover {
     text-decoration: underline;
 }
 
+.quick-actions {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 1rem;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+    margin-bottom: 1.5rem;
+    -webkit-overflow-scrolling: touch;
+}
+
 .quick-action {
-    max-width: 430px;
-    min-width: 330px;
-    display: inline-block;
+    flex: 0 0 auto;
+    width: 330px;
+    max-width: 330px;
+    min-width: 300px;
+    display: block;
     vertical-align: top;
     background: #fff;
     padding: 1.75rem;
     border-radius: 16px;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-    margin: 0 1rem 1.5rem 0;
+    margin: 0;
     border: 1px solid #e2e8f0;
     transition: all 0.3s ease;
 }
@@ -1191,13 +1204,56 @@ a:hover {
     border-bottom: none;
 }
 
-.accordion-tabs-container + .panel {
+.accordion-tabs-container ~ .panel {
     border-top: none;
     border-radius: 0;
 }
 
-.accordion-tabs-container + .panel.active {
+.accordion-tabs-container ~ .panel.active {
     border-radius: 0 0 12px 12px;
+}
+
+.panel-quick-actions {
+    padding-top: 1.25rem;
+}
+
+.panel-quick-actions .quick-actions {
+    margin-bottom: 0;
+}
+
+.panel-personal .form-personal {
+    gap: 0.75rem;
+}
+
+.personal-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.personal-field-label {
+    font-weight: 600;
+    color: #2d3748;
+    font-size: 0.95rem;
+}
+
+.personal-checklist {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.15rem 1.25rem;
+}
+
+.personal-check {
+    margin-bottom: 0;
+    padding: 0.2rem 0;
+    font-weight: 500;
+    font-size: 0.95rem;
+}
+
+@media (max-width: 480px) {
+    .personal-checklist {
+        grid-template-columns: 1fr;
+    }
 }
 
 @media (max-width: 768px) {
@@ -1228,7 +1284,7 @@ a:hover {
         border-bottom: 1px solid #667eea;
     }
     
-    .accordion-tabs-container + .panel.active {
+    .accordion-tabs-container ~ .panel.active {
         border-top: 2px solid #e2e8f0;
         border-radius: 0 0 12px 12px;
     }
@@ -1337,10 +1393,14 @@ a:hover {
         margin-bottom: 1.25rem;
     }
 
+    .quick-actions {
+        margin-bottom: 1.25rem;
+    }
+
     .quick-action {
-        max-width: 100%;
-        min-width: 100%;
-        display: block;
+        width: 280px;
+        max-width: 280px;
+        min-width: 260px;
     }
 
     .qr-container {
