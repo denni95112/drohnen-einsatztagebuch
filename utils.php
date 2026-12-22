@@ -93,6 +93,29 @@ function getLogoUrl() {
 }
 
 /**
+ * File extension for an uploaded logo, based on its content. Type and name sent by the
+ * browser can be forged (e.g. logo.php).
+ *
+ * @param array $file Entry from $_FILES
+ * @return string|null Extension or null if the file is not an allowed image
+ */
+function getLogoExtension(array $file): ?string {
+    $extensions = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/gif' => 'gif',
+        'image/svg+xml' => 'svg',
+        'image/webp' => 'webp'
+    ];
+    if (extension_loaded('fileinfo')) {
+        return $extensions[(new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name'])] ?? null;
+    }
+    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    $ext = $ext === 'jpeg' ? 'jpg' : $ext;
+    return in_array($ext, $extensions, true) ? $ext : null;
+}
+
+/**
  * Write config array to config file (used when updating multiple keys at once to avoid read cache issues).
  * @param array $config Full config array to write
  * @return bool Success status

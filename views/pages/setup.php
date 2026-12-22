@@ -527,13 +527,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_config'])) {
 
     $logo_path = '';
     if (isset($_FILES['logo']) && $_FILES['logo']['error'] === UPLOAD_ERR_OK) {
-        $allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/svg+xml', 'image/webp'];
-        $allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp'];
-        $fileType = $_FILES['logo']['type'] ?? '';
-        $extension = strtolower(pathinfo($_FILES['logo']['name'], PATHINFO_EXTENSION));
+        $extension = getLogoExtension($_FILES['logo']);
         
-        // Check both MIME type and file extension for better compatibility
-        if ((in_array($fileType, $allowedTypes) || empty($fileType)) && in_array($extension, $allowedExtensions)) {
+        if ($extension !== null) {
             $uploadDir = dirname(__DIR__, 2) . '/uploads/';
             if (!is_dir($uploadDir)) {
                 mkdir($uploadDir, 0755, true);
