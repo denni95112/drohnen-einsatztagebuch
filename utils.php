@@ -99,33 +99,27 @@ function getLogoUrl() {
  */
 function writeConfig(array $config) {
     $configFile = __DIR__ . '/config/config.php';
-    $content = "<?php\nreturn [\n";
-    foreach ($config as $k => $v) {
-        if (is_array($v)) {
-            $content .= "    '{$k}' => [\n";
-            foreach ($v as $subKey => $subValue) {
-                $subValueEscaped = addslashes($subValue);
-                $content .= "        '{$subKey}' => '{$subValueEscaped}',\n";
-            }
-            $content .= "    ],\n";
-        } elseif (is_bool($v)) {
-            $content .= "    '{$k}' => " . ($v ? 'true' : 'false') . ",\n";
-        } elseif (is_numeric($v) && !is_string($v)) {
-            $content .= "    '{$k}' => {$v},\n";
-        } else {
-            $vEscaped = addslashes((string) $v);
-            $content .= "    '{$k}' => '{$vEscaped}',\n";
-        }
-    }
-    $content .= "];\n";
-    $backupFile = $configFile . '.backup.' . time();
-    @copy($configFile, $backupFile);
-    $result = file_put_contents($configFile, $content) !== false;
+    // var_export escapes every value correctly
+    $content = "<?php\nreturn " . var_export($config, true) . ";\n";
+    
+    // Write to a temporary file and swap it in, so a crash cannot leave a broken config.
+    // The name ends in .php, so the web server never delivers its content.
+    $tempFile = dirname($configFile) . '/config.' . bin2hex(random_bytes(8)) . '.tmp.php';
+    $result = @file_put_contents($tempFile, $content) === strlen($content);
     if ($result) {
-        @unlink($backupFile);
-        if (function_exists('opcache_invalidate')) {
-            opcache_invalidate($configFile, true);
+        $mode = @fileperms($configFile);
+        if ($mode !== false) {
+            @chmod($tempFile, $mode & 0777);
         }
+        $result = @rename($tempFile, $configFile);
+    }
+    if (!$result) {
+        // The folder may be read-only while the file itself is writable
+        @unlink($tempFile);
+        $result = file_put_contents($configFile, $content, LOCK_EX) !== false;
+    }
+    if ($result && function_exists('opcache_invalidate')) {
+        @opcache_invalidate($configFile, true);
     }
     return $result;
 }
@@ -151,41 +145,7 @@ function updateConfig($key, $value) {
     // Update the value
     $config[$key] = $value;
     
-    // Write back to file, preserving structure
-    $content = "<?php\nreturn [\n";
-    
-    foreach ($config as $k => $v) {
-        if (is_array($v)) {
-            $content .= "    '{$k}' => [\n";
-            foreach ($v as $subKey => $subValue) {
-                $subValueEscaped = addslashes($subValue);
-                $content .= "        '{$subKey}' => '{$subValueEscaped}',\n";
-            }
-            $content .= "    ],\n";
-        } elseif (is_bool($v)) {
-            $content .= "    '{$k}' => " . ($v ? 'true' : 'false') . ",\n";
-        } elseif (is_numeric($v) && !is_string($v)) {
-            $content .= "    '{$k}' => {$v},\n";
-        } else {
-            $vEscaped = addslashes($v);
-            $content .= "    '{$k}' => '{$vEscaped}',\n";
-        }
-    }
-    
-    $content .= "];\n";
-    
-    // Create backup before writing
-    $backupFile = $configFile . '.backup.' . time();
-    @copy($configFile, $backupFile);
-    
-    $result = file_put_contents($configFile, $content) !== false;
-    
-    // Remove backup if write was successful
-    if ($result) {
-        @unlink($backupFile);
-    }
-    
-    return $result;
+    return writeConfig($config);
 }
 
 /**
