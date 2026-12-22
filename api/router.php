@@ -22,6 +22,8 @@ use App\Controllers\{
     FlightsController
 };
 
+use App\Middleware\CSRFMiddleware;
+
 // Get request URI and method
 $requestUri = $_SERVER['REQUEST_URI'] ?? '';
 $requestMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -199,6 +201,7 @@ if (!$method) {
 
 // Special handling for nested routes
 if ($resource === 'einsatz' && $resourceId && $action === 'dokumentation') {
+    CSRFMiddleware::handle();
     try {
         $controller = new DokumentationController();
         if ($requestMethod === 'GET') {
@@ -233,6 +236,11 @@ if (!$method || !method_exists($controllerClass, $method)) {
     header('Content-Type: application/json');
     echo json_encode(['success' => false, 'error' => ['code' => 'NOT_FOUND', 'message' => 'Method not found']]);
     exit;
+}
+
+// The login has no session yet. Logout is harmless and also used as a link.
+if ($resource !== 'auth') {
+    CSRFMiddleware::handle();
 }
 
 // Store route params in global for controller access

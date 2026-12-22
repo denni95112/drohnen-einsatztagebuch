@@ -21,7 +21,7 @@ class CSRFMiddleware {
         
         $token = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
         
-        if (!isset($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $token)) {
+        if (!isset($_SESSION['csrf_token']) || !is_string($token) || !hash_equals($_SESSION['csrf_token'], $token)) {
             Response::error('CSRF token validation failed', 'CSRF_ERROR', 403);
         }
     }

@@ -9,6 +9,7 @@ use App\Services\DashboardApiService;
 use App\Models\Personal;
 
 AuthService::requireAdminAuth();
+requireCSRFToken();
 
 $config = include dirname(__DIR__, 2) . '/config/config.php';
 $dashboardApiManaged = DashboardApiService::isApiEnabled();
@@ -41,8 +42,8 @@ try {
         exit;
     }
 
-    if (isset($_GET['delete'])) {
-        $personalModel->delete($_GET['delete']);
+    if (isset($_POST['delete'])) {
+        $personalModel->delete((int)$_POST['delete']);
         header("Location: /public/index.php?page=personal");
         exit;
     }
@@ -107,6 +108,7 @@ try {
 
 <?php if (!$dashboardApiManaged): ?>
 <form method="post" action="/public/index.php?page=personal">
+    <?= csrfField() ?>
     <input type="hidden" name="id" value="<?= $edit_personal['id'] ?? '' ?>">
 
     <input type="text" name="vorname" required placeholder="Vorname" value="<?= htmlspecialchars($edit_personal['vorname'] ?? '') ?>">
@@ -156,7 +158,10 @@ try {
                 <?php if (!$dashboardApiManaged): ?>
                 <td>
                     <a href="/public/index.php?page=personal&edit=<?= $p['id'] ?>" class="action-btn">Bearbeiten</a>
-                    <a href="/public/index.php?page=personal&delete=<?= $p['id'] ?>" class="action-btn delete-btn" onclick="return confirm('Wirklich löschen?')">Löschen</a>
+                    <form method="post" action="/public/index.php?page=personal" class="inline-form" onsubmit="return confirm('Wirklich löschen?')">
+                        <?= csrfField() ?>
+                        <button type="submit" name="delete" value="<?= (int)$p['id'] ?>" class="action-btn delete-btn">Löschen</button>
+                    </form>
                 </td>
                 <?php endif; ?>
             </tr>

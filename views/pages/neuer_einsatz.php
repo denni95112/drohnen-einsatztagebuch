@@ -10,6 +10,7 @@ use App\Models\Personal;
 use App\Utils\Validator;
 
 AuthService::requireAuth();
+requireCSRFToken();
 
 $config = include dirname(__DIR__, 2) . '/config/config.php';
 $dashboardApiManaged = DashboardApiService::isApiEnabled();
@@ -120,6 +121,7 @@ $einsatzarten = ["Brandeinsatz", "Ölspur", "Öl auf Gewässer", "Personensuche"
 <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
 <h2>Neuen Einsatz starten</h2>
 <form method="post" action="/public/index.php?page=neuer_einsatz">
+    <?= csrfField() ?>
     <label>Einsatznummer:
         <input type="text" name="einsatznummer" placeholder="(optional, sonst automatisch)">
     </label>

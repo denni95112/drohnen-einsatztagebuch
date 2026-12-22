@@ -9,6 +9,7 @@ use App\Utils\Database;
 use App\Utils\HttpTransport;
 
 AuthService::requireAdminAuth();
+requireCSRFToken();
 
 $config = include dirname(__DIR__, 2) . '/config/config.php';
 
@@ -599,6 +600,7 @@ if (isset($_POST['delete_logo']) && !empty($config['logo_path'])) {
             </form>
             
             <form method="post" action="/public/index.php?page=admin" enctype="multipart/form-data" class="admin-action-item">
+                <?= csrfField() ?>
                 <label class="file-input-label">
                     <input type="file" name="db_upload" required class="file-input">
                     <span class="file-input-button">📤 Datei auswählen</span>
@@ -609,6 +611,7 @@ if (isset($_POST['delete_logo']) && !empty($config['logo_path'])) {
             
             <?php if (!file_exists($dbFile)): ?>
             <form method="post" class="admin-action-item">
+                <?= csrfField() ?>
                 <button type="submit" name="create_db" class="btn-action">
                     <span class="action-icon">➕</span>
                     <span>Datenbank neu anlegen</span>
@@ -622,6 +625,7 @@ if (isset($_POST['delete_logo']) && !empty($config['logo_path'])) {
     <div class="admin-section admin-section-danger">
         <h3>⚠️ Einsätze Verwaltung</h3>
         <form method="post" onsubmit="return confirm('Wirklich alle Einsätze löschen? Diese Aktion kann nicht rückgängig gemacht werden!')">
+            <?= csrfField() ?>
             <button type="submit" name="delete_all_einsaetze" class="danger btn-full">
                 🗑️ Alle Einsätze löschen
             </button>
@@ -633,12 +637,14 @@ if (isset($_POST['delete_logo']) && !empty($config['logo_path'])) {
         <h3>⚙️ Einstellungen</h3>
         
         <form method="post" class="admin-form-item">
+            <?= csrfField() ?>
             <label>Name der Einheit:</label>
             <input type="text" name="einheit" value="<?= htmlspecialchars($config['navigation_title']) ?>" required>
             <button type="submit" name="update_unit" class="btn-action-inline">💾 Speichern</button>
         </form>
 
         <form method="post" class="admin-form-item">
+            <?= csrfField() ?>
             <label>Admin Passwort ändern:</label>
             <input type="password" name="admin_passwort" placeholder="Neues Passwort eingeben" required>
             <button type="submit" name="update_password" class="btn-action-inline">🔒 Passwort ändern</button>
@@ -657,6 +663,7 @@ if (isset($_POST['delete_logo']) && !empty($config['logo_path'])) {
         $dashboardApiConnected = $dashboardApiUrl !== '' && $dashboardApiTokenSet;
         ?>
         <form method="post" id="dashboard-api-form" class="admin-form-item">
+            <?= csrfField() ?>
             <label for="dashboard_api_url">API-Basis-URL (Flug-Dienstbuch)</label>
             <input type="url" id="dashboard_api_url" name="dashboard_api_url" value="<?= htmlspecialchars($dashboardApiUrl) ?>" placeholder="z. B. https://mein-server.de/flug-dienstbuch" style="max-width: 400px; width: 100%; padding: 0.5rem;">
             <label for="dashboard_api_token" style="margin-top: 0.75rem;">API-Token</label>
@@ -687,6 +694,7 @@ if (isset($_POST['delete_logo']) && !empty($config['logo_path'])) {
         }
         ?>
         <form method="post" id="libReinstallForm">
+            <?= csrfField() ?>
             <?php foreach ($allLibraries as $key => $lib): ?>
             <label style="display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0;">
                 <input type="checkbox" name="lib_<?= $key ?>" value="1" checked>
@@ -733,6 +741,7 @@ if (isset($_POST['delete_logo']) && !empty($config['logo_path'])) {
         <?php endif; ?>
         
         <form method="post" enctype="multipart/form-data" class="admin-form-item">
+            <?= csrfField() ?>
             <label class="file-input-label">
                 <input type="file" name="logo" accept="image/jpeg,image/jpg,image/png,image/gif,image/svg+xml,image/webp" class="file-input">
                 <span class="file-input-button">📁 Logo auswählen</span>
@@ -837,6 +846,7 @@ document.addEventListener('DOMContentLoaded', function() {
             dashboardApiStatus.textContent = 'Prüfe Verbindung…';
             var formData = new FormData();
             formData.append('ajax', 'test_dashboard_api');
+            formData.append('csrf_token', dashboardApiForm.querySelector('[name=csrf_token]').value);
             formData.append('dashboard_api_url', url);
             formData.append('dashboard_api_token', token);
             fetch(dashboardApiForm.action || '/public/index.php?page=admin', {
