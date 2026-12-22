@@ -29,3 +29,13 @@ spl_autoload_register(function ($class) {
         require $file;
     }
 });
+
+// Times in the operation log must be local time. Order: config, php.ini, Germany.
+(function () {
+    $configFile = dirname(__DIR__) . '/config/config.php';
+    $config = is_file($configFile) ? include $configFile : [];
+    $timezone = is_array($config) && !empty($config['timezone']) ? $config['timezone'] : (ini_get('date.timezone') ?: 'Europe/Berlin');
+    if (!@date_default_timezone_set($timezone)) {
+        date_default_timezone_set('Europe/Berlin');
+    }
+})();
