@@ -169,6 +169,12 @@ if ($resourceId && $action) {
     }
 }
 
+// 'index' and 'show' only read. For other HTTP methods, find the action below.
+if ($requestMethod !== 'GET' && in_array($method, ['index', 'show'], true)) {
+    $method = null;
+    $params = [];
+}
+
 // If no method found, try to infer from HTTP method
 if (!$method) {
     switch ($requestMethod) {
@@ -179,7 +185,10 @@ if (!$method) {
             }
             break;
         case 'POST':
-            $method = 'create';
+            $method = $resourceId ? 'update' : 'create';
+            if ($resourceId) {
+                $params = [$resourceId];
+            }
             break;
         case 'PUT':
         case 'PATCH':
@@ -213,15 +222,14 @@ if ($resource === 'einsatz' && $resourceId && $action === 'dokumentation') {
             $controller->create();
         }
     } catch (\Throwable $e) {
+        error_log('API error: ' . $e);
         http_response_code(500);
         header('Content-Type: application/json');
         echo json_encode([
             'success' => false,
             'error' => [
                 'code' => 'INTERNAL_ERROR',
-                'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine()
+                'message' => 'Interner Fehler'
             ]
         ], JSON_UNESCAPED_UNICODE);
     }
@@ -243,13 +251,14 @@ try {
     $controller = new $controllerClass();
     call_user_func_array([$controller, $method], $params);
 } catch (\Throwable $e) {
+    error_log('API error: ' . $e);
     http_response_code(500);
     header('Content-Type: application/json');
     echo json_encode([
         'success' => false,
         'error' => [
             'code' => 'INTERNAL_ERROR',
-            'message' => $e->getMessage()
+            'message' => 'Interner Fehler'
         ]
     ], JSON_UNESCAPED_UNICODE);
 }
