@@ -14,8 +14,10 @@ class DokumentationController extends BaseController {
      * Get documentation entries for operation
      */
     public function getByEinsatz($einsatzId) {
-        // Read-only access, no auth required if token is valid
-        // This will be handled by the API endpoint
+        // Read-only view: a valid token for this operation replaces the login
+        if (!\App\Services\ReadTokenService::isValid($einsatzId, $_GET['token'] ?? null)) {
+            AuthMiddleware::handle();
+        }
         
         $model = new Dokumentation();
         $entries = $model->getByEinsatzId($einsatzId, 'DESC');

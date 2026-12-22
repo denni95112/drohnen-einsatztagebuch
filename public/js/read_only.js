@@ -45,7 +45,8 @@ function updateTable() {
     const einsatzId = document.body.getAttribute('data-einsatz-id');
     if (!einsatzId) return;
     
-    fetch(`/api/v1/einsatz/${einsatzId}/dokumentation`)
+    const token = document.body.getAttribute('data-read-token') || '';
+    fetch(`/api/v1/einsatz/${einsatzId}/dokumentation?token=${encodeURIComponent(token)}`)
         .then(async response => {
             const raw = await response.text();
             try {

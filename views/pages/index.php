@@ -38,12 +38,12 @@
     <?php endif; ?>
 
     <?php if ($letzter_einsatz): ?>
-        <a href="/public/index.php?page=read_only&einsatz_id=<?= htmlspecialchars($letzter_einsatz) ?>&token=<?=$config['read_token']?>" class="btn">Letzten Einsatz öffnen (Lese-Modus)</a>
+        <a href="/public/index.php?page=read_only&einsatz_id=<?= htmlspecialchars($letzter_einsatz) ?>&token=<?= \App\Services\ReadTokenService::getToken($letzter_einsatz) ?>" class="btn">Letzten Einsatz öffnen (Lese-Modus)</a>
     <?php endif; ?>
 
     <?php if ($letzter_einsatz): ?>
         <?php
-        $read_only_url = getBaseUrl() . "/public/index.php?page=read_only&einsatz_id=" . htmlspecialchars($letzter_einsatz) . "&token=" . $config['read_token'];
+        $read_only_url = getBaseUrl() . "/public/index.php?page=read_only&einsatz_id=" . htmlspecialchars($letzter_einsatz) . "&token=" . \App\Services\ReadTokenService::getToken($letzter_einsatz);
         ?>
         <div class="qr-container">
             <p><strong>QR-Code für den Lese-Modus:</strong></p>
