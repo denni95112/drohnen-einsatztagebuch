@@ -117,11 +117,12 @@ class EinsatzController extends BaseController {
             $this->error('Operation not found', 'NOT_FOUND', 404);
         }
         
-        if (!empty($einsatz['endzeit'])) {
+        $data = $this->getRequestData();
+        
+        // Only the operation number may still change after completion
+        if (!empty($einsatz['endzeit']) && (isset($data['adresse']) || isset($data['personal']))) {
             $this->error('Der Einsatz ist abgeschlossen.', 'OPERATION_COMPLETED', 409);
         }
-        
-        $data = $this->getRequestData();
         
         $updateData = [];
         if (isset($data['einsatznummer'])) {
