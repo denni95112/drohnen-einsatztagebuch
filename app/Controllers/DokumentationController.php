@@ -2,7 +2,6 @@
 namespace App\Controllers;
 
 use App\Models\Dokumentation;
-use App\Services\AuthService;
 use App\Utils\Validator;
 use App\Middleware\AuthMiddleware;
 
@@ -15,7 +14,7 @@ class DokumentationController extends BaseController {
      */
     public function getByEinsatz($einsatzId) {
         // Read-only view: a valid token for this operation replaces the login
-        if (!AuthService::isValidReadToken($einsatzId, $_GET['token'] ?? null)) {
+        if (!\App\Services\ReadTokenService::isValid($einsatzId, $_GET['token'] ?? null)) {
             AuthMiddleware::handle();
         }
         

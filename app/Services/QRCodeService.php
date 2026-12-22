@@ -26,6 +26,6 @@ class QRCodeService {
      */
     public static function generateReadOnlyUrl($einsatzId) {
         $baseUrl = function_exists('getBaseUrl') ? getBaseUrl() : ('http://' . ($_SERVER['HTTP_HOST'] ?? 'localhost'));
-        return $baseUrl . "/public/index.php?page=read_only&einsatz_id=" . $einsatzId . "&token=" . AuthService::getReadToken($einsatzId);
+        return $baseUrl . "/public/index.php?page=read_only&einsatz_id=" . $einsatzId . "&token=" . ReadTokenService::getToken($einsatzId);
     }
 }

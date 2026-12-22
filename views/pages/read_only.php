@@ -5,7 +5,7 @@
 require_once dirname(__DIR__, 2) . '/bootstrap.php';
 
 use App\Models\Einsatz;
-use App\Services\AuthService;
+use App\Services\ReadTokenService;
 
 $config = include dirname(__DIR__, 2) . '/config/config.php';
 
@@ -17,7 +17,7 @@ if (!isset($_GET['einsatz_id'])) {
 $einsatz_id = (int)$_GET['einsatz_id'];
 $token = $_GET['token'] ?? null;
 
-if (!AuthService::isValidReadToken($einsatz_id, $token)) {
+if (!ReadTokenService::isValid($einsatz_id, $token)) {
     http_response_code(403);
     die("Ungültiger Token! Zugriff verweigert.");
 }
