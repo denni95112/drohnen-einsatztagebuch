@@ -355,7 +355,7 @@ if ($isAjaxRequest && $isReinstallLibs) {
 // Handle library reinstallation (non-AJAX)
 if ($isReinstallLibs && !$isAjaxRequest) {
     $allLibs = getAllLibraries();
-    $libDir = __DIR__ . '/lib';
+    $libDir = dirname(__DIR__, 2) . '/lib';
     $success = true;
     
     foreach ($allLibs as $key => $lib) {
@@ -409,11 +409,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['download_db'])) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['db_upload'])) {
-    if ($_FILES['db_upload']['error'] == 0) {
-        move_uploaded_file($_FILES['db_upload']['tmp_name'], $dbFile);
-        header("Location: /public/index.php?page=admin&success=db_hochgeladen");
-        exit;
+    // Check before replacing the current database
+    $uploadValid = false;
+    if ($_FILES['db_upload']['error'] == 0
+        && file_get_contents($_FILES['db_upload']['tmp_name'], false, null, 0, 15) === 'SQLite format 3') {
+        try {
+            $checkDb = new PDO('sqlite:' . $_FILES['db_upload']['tmp_name']);
+            $checkDb->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $uploadValid = $checkDb->query('PRAGMA quick_check')->fetchColumn() === 'ok'
+                && (int)$checkDb->query("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('einsatz', 'personal', 'einsatz_dokumentation')")->fetchColumn() === 3;
+            $checkDb = null;
+        } catch (PDOException $e) {
+            $uploadValid = false;
+        }
     }
+    if ($uploadValid && move_uploaded_file($_FILES['db_upload']['tmp_name'], $dbFile)) {
+        header("Location: /public/index.php?page=admin&success=db_hochgeladen");
+    } else {
+        header("Location: /public/index.php?page=admin&error=db_ungueltig");
+    }
+    exit;
 }
 
 if (isset($_POST['delete_db']) && file_exists($dbFile)) {
@@ -488,7 +503,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['logo']) && $_FILES['
             mkdir($uploadDir, 0755, true);
         }
         
-        $logoFullPath = dirname(__DIR__, 2) . '/' . $config['logo_path'];
+        $logoFullPath = dirname(__DIR__, 2) . '/' . ($config['logo_path'] ?? '');
         if (!empty($config['logo_path']) && file_exists($logoFullPath)) {
             @unlink($logoFullPath);
         }
@@ -557,7 +572,8 @@ if (isset($_POST['delete_logo']) && !empty($config['logo_path'])) {
     <div class="error-message">
         <?php 
         $errorMessages = [
-            "libs_reinstall_failed" => "Fehler beim Neuinstallieren der Bibliotheken!"
+            "libs_reinstall_failed" => "Fehler beim Neuinstallieren der Bibliotheken!",
+            "db_ungueltig" => "Die Datei ist keine gültige Datenbank dieser App. Es wurde nichts geändert."
         ];
         echo $errorMessages[$_GET['error']] ?? "Ein Fehler ist aufgetreten!";
         ?>
@@ -740,7 +756,7 @@ if (isset($_POST['delete_logo']) && !empty($config['logo_path'])) {
             </label>
             <div class="logo-actions">
                 <button type="submit" class="btn-action">📤 Logo hochladen</button>
-                <?php if (!empty($config['logo_path']) && file_exists($logoFullPath)): ?>
+                <?php if (!empty($config['logo_path']) && file_exists($logoFullPathForDisplay)): ?>
                     <button type="submit" name="delete_logo" class="danger btn-action" onclick="return confirm('Logo wirklich löschen?')">🗑️ Logo löschen</button>
                 <?php endif; ?>
             </div>
@@ -766,6 +782,8 @@ document.addEventListener('DOMContentLoaded', function() {
     var indexUrl = '/public/index.php?page=index';
     document.addEventListener('click', function(e) {
         if (e.button !== 0) return;
+        // Real links in the header (Wiki, update notification) keep their own target
+        if (e.target.closest && e.target.closest('a')) return;
         var header = document.querySelector('.page-header');
         var backWrapper = document.querySelector('.back-btn-wrapper');
         var headerLink = header && header.querySelector('a[href*="index.php"]');
