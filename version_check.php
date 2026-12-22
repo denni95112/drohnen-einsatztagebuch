@@ -33,7 +33,7 @@ function checkForNewVersion($currentVersion, $config) {
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_USERAGENT, 'Drohnen-Einsatztagebuch');
     curl_setopt($ch, CURLOPT_TIMEOUT, 5);
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
     curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
     curl_setopt($ch, CURLOPT_HTTPHEADER, [
@@ -58,6 +58,16 @@ function checkForNewVersion($currentVersion, $config) {
     curl_close($ch);
     
     if ($httpCode !== 200 || !$response) {
+        // Without internet, each page would wait for the timeout again. Retry in 10 minutes.
+        if (!is_dir(__DIR__ . '/cache')) {
+            @mkdir(__DIR__ . '/cache', 0755, true);
+        }
+        @file_put_contents($cacheFile, json_encode([
+            'timestamp' => time() - $cacheTime + 600,
+            'new_version' => $cacheData['new_version'] ?? null,
+            'url' => $cacheData['url'] ?? null
+        ]));
+        
         // If API call failed and we have cached data, return it
         if ($cacheData && isset($cacheData['new_version']) && $cacheData['new_version']) {
             return [
