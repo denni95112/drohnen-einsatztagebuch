@@ -6,6 +6,28 @@
 
 $changelog = [
     [
+        'version' => '1.1.5',
+        'date' => '2026-12-22',
+        'changes' => [
+            'Nach dem Update ist eine erneute Anmeldung nötig. Früher geteilte Lese-Links und QR-Codes sind ungültig',
+            'Abgeschlossene Einsätze können nicht mehr geändert werden (außer der Einsatznummer)',
+            'Schutz vor Passwort-Raten: Sperre für 15 Minuten nach 5 Fehlversuchen',
+        ],
+        'bugfixes' => [
+            'Updater löschte die Datenbank, wenn sie im Programmordner lag, die .htaccess und das eigene Backup',
+            'Einsatzprotokolle waren ohne Anmeldung abrufbar; jeder Lese-Link öffnet jetzt nur noch seinen Einsatz',
+            'Das Passwort stand lesbar im Cookie',
+            'Datenbank, Konfiguration und Logs sind unter Apache nicht mehr direkt abrufbar',
+            'Schutz vor gefälschten Anfragen fremder Webseiten (CSRF)',
+            'Protokollzeiten in deutscher Ortszeit statt UTC, falls der Server keine Zeitzone vorgibt',
+            'Meldung, wenn ein Flug nicht ins Flug-Dienstbuch eingetragen werden konnte',
+            'Anführungszeichen im Protokoll und im Namen der Einheit',
+            'Lange Wartezeiten ohne Internetverbindung',
+        ],
+        'new_features' => [
+        ]
+    ],
+    [
         'version' => '1.1.3',
         'date' => '2026-04-01',
         'changes' => [
