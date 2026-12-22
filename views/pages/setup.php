@@ -521,8 +521,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_config'])) {
     $tokenName = 'dg_' . preg_replace('/[^a-z0-9]/i', '', $_POST['ort']) . '_tagebuch_token';
     $navigationTitle = trim($_POST['einheit']) . ' ' . trim($_POST['ort']);
     $iv = substr(generateIV(), 0, 16);
-    $passwordHash = hash('sha256', $_POST['passwort']);
-    $adminPasswordHash = hash('sha256', $_POST['admin_passwort']);
+    $passwordHash = \App\Services\AuthService::hashPassword($_POST['passwort']);
+    $adminPasswordHash = \App\Services\AuthService::hashPassword($_POST['admin_passwort']);
     $readToken = generateToken(16);
 
     $logo_path = '';

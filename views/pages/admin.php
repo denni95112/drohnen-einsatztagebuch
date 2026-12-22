@@ -466,11 +466,12 @@ if (isset($_POST['update_unit'])) {
 }
 
 if (isset($_POST['update_password'])) {
-    $config['admin_password_hash'] = hash('sha256', $_POST['admin_passwort']);
+    $config['admin_password_hash'] = AuthService::hashPassword($_POST['admin_passwort']);
     $tempPath = $configPath . '.tmp';
     $configContent = "<?php\nreturn " . var_export($config, true) . ";\n";
     if (file_put_contents($tempPath, $configContent) !== false) {
         if (rename($tempPath, $configPath)) {
+            AuthService::refreshAfterPasswordChange($config);
             header("Location: /public/index.php?page=admin&success=passwort_geaendert");
             exit;
         } else {
