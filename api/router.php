@@ -4,13 +4,13 @@
  * Handles routing for RESTful API endpoints
  */
 
+// Load autoloader
+require_once dirname(__DIR__) . '/app/autoload.php';
+
 // Start session
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-
-// Load autoloader
-require_once dirname(__DIR__) . '/app/autoload.php';
 
 // Set namespace
 use App\Controllers\{

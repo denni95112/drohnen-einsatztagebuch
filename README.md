@@ -81,7 +81,7 @@ Die ausführliche Bedienungsanleitung mit allen Funktionen findet sich im **[Wik
 
 - SQL-Injection-Schutz (Prepared Statements)
 - CSRF-Schutz für alle Formulare und API-Endpunkte
-- Passwort-Hashing (SHA-256), Session- und Cookie-basierte Authentifizierung
+- Passwort-Hashing (bcrypt), Session- und Token-basierte Authentifizierung
 - Token-basierter Lese-Modus
 - Rate Limiting für API und Anmeldung
 - HTTP-Sicherheitsheader (X-Content-Type-Options, X-Frame-Options, etc.)

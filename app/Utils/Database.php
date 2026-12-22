@@ -90,6 +90,18 @@ class Database {
             name TEXT NOT NULL
         )");
         
+        $this->db->exec("CREATE TABLE IF NOT EXISTS auth_tokens (
+            token_hash TEXT PRIMARY KEY,
+            is_admin INTEGER NOT NULL DEFAULT 0,
+            fingerprint TEXT NOT NULL,
+            expires_at INTEGER NOT NULL
+        )");
+        
+        $this->db->exec("CREATE TABLE IF NOT EXISTS login_attempts (
+            ip_address TEXT NOT NULL,
+            attempted_at INTEGER NOT NULL
+        )");
+        
         // Create indexes
         $this->db->exec("CREATE INDEX IF NOT EXISTS idx_einsatz_personal_einsatz_id ON einsatz_personal(einsatz_id)");
         $this->db->exec("CREATE INDEX IF NOT EXISTS idx_einsatz_personal_personal_id ON einsatz_personal(personal_id)");

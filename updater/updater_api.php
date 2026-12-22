@@ -7,6 +7,8 @@
 // Start output buffering
 ob_start();
 
+require_once __DIR__ . '/../app/autoload.php';
+
 // Start session first
 if (session_status() === PHP_SESSION_NONE) {
     session_start();

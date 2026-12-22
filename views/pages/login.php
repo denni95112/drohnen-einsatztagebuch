@@ -20,7 +20,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: /public/index.php?page=index');
         exit();
     } else {
-        $error = 'Falsches Passwort!';
+        $error = AuthService::isLoginBlocked()
+            ? 'Zu viele fehlgeschlagene Anmeldeversuche. Bitte in 15 Minuten erneut versuchen.'
+            : 'Falsches Passwort!';
     }
 }
 ?>
