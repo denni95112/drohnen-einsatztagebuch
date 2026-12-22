@@ -1,4 +1,10 @@
 <?php
+// Setup is only available until the app is configured
+if (file_exists(dirname(__DIR__, 2) . '/config/config.php')) {
+    header('Location: /public/index.php?page=login');
+    exit;
+}
+
 /**
  * Check which required libraries are missing
  *
@@ -122,19 +128,15 @@ function checkLibraries() {
             ini_get('openssl.cafile'), // OpenSSL CA file
         ];
         
-        $caBundleFound = false;
+        // Always verify the server: the downloaded code is executed.
+        // Without a file from this list, cURL uses the certificates of the system.
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
         foreach ($caBundlePaths as $caPath) {
             if ($caPath && file_exists($caPath)) {
                 curl_setopt($ch, CURLOPT_CAINFO, $caPath);
-                curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-                $caBundleFound = true;
                 break;
             }
-        }
-        
-        if (!$caBundleFound) {
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
         }
         
         $success = curl_exec($ch);
@@ -563,7 +565,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_config'])) {
     
     $database_path = trim($database_path);
     $database_path = str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $database_path);
-    $database_path_escaped = addslashes($database_path);
 
     $dashboard_api_url = trim($_POST['dashboard_api_url'] ?? '');
     $dashboard_api_token = trim($_POST['dashboard_api_token'] ?? '');
@@ -571,32 +572,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_config'])) {
         $dashboard_api_url = rtrim($dashboard_api_url, '/');
     }
 
-    $config = "<?php\nreturn [\n" .
-        "    'token_name' => '" . addslashes($tokenName) . "',\n" .
-        "    'navigation_title' => '" . addslashes($navigationTitle) . "',\n" .
-        "    'encryption' => [\n" .
-        "        'method' => 'aes-256-cbc',\n" .
-        "        'iv' => '" . addslashes($iv) . "',\n" .
-        "    ],\n" .
-        "    'password_hash' => '" . $passwordHash . "',\n" .
-        "    'admin_password_hash' => '" . $adminPasswordHash . "',\n" .
-        "    'read_token' => '" . $readToken . "',\n" .
-        "    'database_path' => '" . $database_path_escaped . "',\n";
-    
-    // Add logo_path if it was uploaded and saved successfully
+    $configValues = [
+        'token_name' => $tokenName,
+        'navigation_title' => $navigationTitle,
+        'encryption' => [
+            'method' => 'aes-256-cbc',
+            'iv' => $iv,
+        ],
+        'password_hash' => $passwordHash,
+        'admin_password_hash' => $adminPasswordHash,
+        'read_token' => $readToken,
+        'database_path' => $database_path,
+    ];
     if (!empty($logo_path)) {
-        $config .= "    'logo_path' => '" . addslashes($logo_path) . "',\n";
+        $configValues['logo_path'] = $logo_path;
     }
-    
     if (!empty($dashboard_api_url)) {
-        $config .= "    'dashboard_api_url' => '" . addslashes($dashboard_api_url) . "',\n";
+        $configValues['dashboard_api_url'] = $dashboard_api_url;
         if (!empty($dashboard_api_token)) {
-            $config .= "    'dashboard_api_token' => '" . addslashes($dashboard_api_token) . "',\n";
+            $configValues['dashboard_api_token'] = $dashboard_api_token;
         }
-        $config .= "    'dashboard_url' => '" . addslashes($dashboard_api_url) . "',\n";
+        $configValues['dashboard_url'] = $dashboard_api_url;
     }
-    
-    $config .= "];\n";
+    $config = "<?php\nreturn " . var_export($configValues, true) . ";\n";
 
     $configDir = dirname(__DIR__, 2) . '/config';
     if (!is_dir($configDir)) {

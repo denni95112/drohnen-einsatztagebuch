@@ -157,24 +157,20 @@ if (!function_exists('downloadLibrary')) {
         curl_setopt($ch, CURLOPT_TIMEOUT, 300);
         
         $caBundlePaths = [
-            __DIR__ . '/cacert.pem',
+            dirname(__DIR__, 2) . '/cacert.pem',
             ini_get('curl.cainfo'),
             ini_get('openssl.cafile'),
         ];
         
-        $caBundleFound = false;
+        // Always verify the server: the downloaded code is executed.
+        // Without a file from this list, cURL uses the certificates of the system.
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
         foreach ($caBundlePaths as $caPath) {
             if ($caPath && file_exists($caPath)) {
                 curl_setopt($ch, CURLOPT_CAINFO, $caPath);
-                curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-                $caBundleFound = true;
                 break;
             }
-        }
-        
-        if (!$caBundleFound) {
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
         }
         
         $success = curl_exec($ch);
