@@ -186,10 +186,20 @@ class AuthService {
             $newHash = self::hashPassword($password);
             if (updateConfig($configKey, $newHash)) {
                 self::$config[$configKey] = $newHash;
+                self::invalidateConfigCache();
             }
             return true;
         }
         return $stored !== '' && password_verify($password, $stored);
+    }
+    
+    /**
+     * The next request must not read an old password hash from the PHP code cache
+     */
+    private static function invalidateConfigCache(): void {
+        if (function_exists('opcache_invalidate')) {
+            @opcache_invalidate(dirname(__DIR__, 2) . '/config/config.php', true);
+        }
     }
     
     /**
@@ -236,6 +246,7 @@ class AuthService {
      */
     public static function refreshAfterPasswordChange(array $config): void {
         self::$config = $config;
+        self::invalidateConfigCache();
         self::setSessionLogin(true);
         self::setLoginCookie(true);
     }
