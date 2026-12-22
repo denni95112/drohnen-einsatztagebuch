@@ -51,6 +51,17 @@ class Database {
         return $this->db;
     }
     
+    private function getColumns(string $table): array {
+        return array_column($this->db->query("PRAGMA table_info({$table})")->fetchAll(PDO::FETCH_ASSOC), 'name');
+    }
+    
+    private function dropIfColumnMissing(string $table, string $column): void {
+        $columns = $this->getColumns($table);
+        if ($columns !== [] && !in_array($column, $columns, true)) {
+            $this->db->exec("DROP TABLE {$table}");
+        }
+    }
+    
     private function initializeSchema() {
         $this->db->exec("CREATE TABLE IF NOT EXISTS personal (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -89,6 +100,11 @@ class Database {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL
         )");
+        
+        // Development versions created these tables with other columns. They only hold
+        // logins, so replace them; everyone has to log in once more.
+        $this->dropIfColumnMissing('auth_tokens', 'fingerprint');
+        $this->dropIfColumnMissing('login_attempts', 'ip_address');
         
         $this->db->exec("CREATE TABLE IF NOT EXISTS auth_tokens (
             token_hash TEXT PRIMARY KEY,
