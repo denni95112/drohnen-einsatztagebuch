@@ -2,6 +2,7 @@
 namespace App\Controllers;
 
 use App\Models\Dokumentation;
+use App\Models\Einsatz;
 use App\Utils\Validator;
 use App\Middleware\AuthMiddleware;
 
@@ -42,6 +43,14 @@ class DokumentationController extends BaseController {
         
         if (trim($text) === '') {
             $this->error('Text cannot be empty', 'VALIDATION_ERROR', 400);
+        }
+        
+        $einsatz = (new Einsatz())->find($einsatzId);
+        if (!$einsatz) {
+            $this->error('Einsatz nicht gefunden.', 'NOT_FOUND', 404);
+        }
+        if (!empty($einsatz['endzeit'])) {
+            $this->error('Der Einsatz ist abgeschlossen. Der Eintrag wurde nicht gespeichert.', 'OPERATION_COMPLETED', 409);
         }
         
         $text = Validator::sanitizeString($text);

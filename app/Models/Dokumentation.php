@@ -23,17 +23,19 @@ class Dokumentation extends BaseModel {
      * Add documentation entry
      */
     public function addEntry($einsatzId, $text) {
-        // Get next line number
-        $stmt = $this->db->prepare("SELECT MAX(zeilennummer) FROM {$this->table} WHERE einsatz_id = ?");
-        $stmt->execute([$einsatzId]);
-        $zeilennummer = (int)$stmt->fetchColumn() + 1;
-        
         $zeitpunkt = date('Y-m-d H:i:s');
-        $stmt = $this->db->prepare("INSERT INTO {$this->table} (einsatz_id, zeilennummer, zeitpunkt, text) VALUES (?, ?, ?, ?)");
-        $stmt->execute([$einsatzId, $zeilennummer, $zeitpunkt, $text]);
+        // One statement, so that simultaneous entries cannot get the same line number
+        $stmt = $this->db->prepare("INSERT INTO {$this->table} (einsatz_id, zeilennummer, zeitpunkt, text)
+            SELECT ?, COALESCE(MAX(zeilennummer), 0) + 1, ?, ? FROM {$this->table} WHERE einsatz_id = ?");
+        $stmt->execute([$einsatzId, $zeitpunkt, $text, $einsatzId]);
+        $id = $this->db->lastInsertId();
+        
+        $stmt = $this->db->prepare("SELECT zeilennummer FROM {$this->table} WHERE id = ?");
+        $stmt->execute([$id]);
+        $zeilennummer = (int)$stmt->fetchColumn();
         
         return [
-            'id' => $this->db->lastInsertId(),
+            'id' => $id,
             'zeilennummer' => $zeilennummer,
             'zeitpunkt' => $zeitpunkt,
             'text' => $text
