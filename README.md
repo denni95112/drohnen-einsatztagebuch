@@ -107,6 +107,15 @@ Die ausführliche Bedienungsanleitung mit allen Funktionen findet sich im **[Wik
 
 Alle API-Requests erfordern Authentifizierung (außer Lese-Modus) und CSRF-Token. JSON-Responses: `{ "success", "data", "message" }`.
 
+### Releases
+
+| Branch | Wirkung eines Pushs |
+|--------|---------------------|
+| `staging` | Beta als GitHub-Pre-release, z. B. `1.2.3-beta.1`. Installierte Apps bieten sie nicht als Update an. |
+| `release` | Neues Release, z. B. `1.2.3`. Installierte Apps bieten es als Update an. |
+
+Vorher `APP_VERSION` in `includes/version.php` erhöhen und die Version in `includes/changelog_data.php` eintragen. Ist die Version schon veröffentlicht, passiert nichts.
+
 ### Projektstruktur
 
 ```
