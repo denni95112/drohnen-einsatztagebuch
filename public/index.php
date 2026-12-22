@@ -79,11 +79,20 @@ $configPath = dirname(__DIR__) . '/config/config.php';
 $config = file_exists($configPath) ? include $configPath : [];
 $isAdmin = AuthService::isAdminAuthenticated();
 
+// Duration of an operation, e.g. "21 min" or "1:32 h"
+$formatDauer = function (string $startzeit, string $endzeit): string {
+    $minutes = max(0, intdiv(strtotime($endzeit) - strtotime($startzeit), 60));
+    return $minutes < 60 ? $minutes . ' min' : sprintf('%d:%02d h', intdiv($minutes, 60), $minutes % 60);
+};
+
 // Load data for index page
 if ($page === 'index') {
     $einsatzModel = new Einsatz();
     $letzter_einsatz = $einsatzModel->getLastId();
-    $dashboardApiManaged = \App\Services\DashboardApiService::isApiEnabled();
+    $aktueller = $letzter_einsatz ? $einsatzModel->getWithPersonal($letzter_einsatz) : false;
+    $anzahlEintraege = $aktueller ? count((new \App\Models\Dokumentation())->getByEinsatzId($letzter_einsatz)) : 0;
+    // The list of operations is only for admins
+    $fruehereEinsaetze = $isAdmin ? array_slice($einsatzModel->getAllWithPersonal(), 1, 5) : [];
 }
 
 // Include view

@@ -81,6 +81,10 @@ class DashboardApiService {
         }
         $list = [];
         foreach ($response['data']['drones'] as $d) {
+            // The Flug-Dienstbuch keeps simulator hours as a drone; it never takes part in an operation
+            if (strcasecmp(trim($d['drone_name'] ?? ''), 'Simulator') === 0) {
+                continue;
+            }
             $list[] = [
                 'id' => (int) $d['id'],
                 'name' => trim($d['drone_name'] ?? ''),

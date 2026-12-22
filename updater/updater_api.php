@@ -80,7 +80,7 @@ try {
                 http_response_code(429);
                 echo json_encode([
                     'success' => false,
-                    'error' => 'Zu viele Update-Prüfungen. Bitte versuchen Sie es später erneut.'
+                    'error' => 'Du kannst nur einmal pro Minute nach Updates suchen. Warte kurz und versuche es noch einmal.'
                 ]);
                 exit();
             }
@@ -116,7 +116,7 @@ try {
                 http_response_code(429);
                 echo json_encode([
                     'success' => false,
-                    'error' => 'Zu viele Update-Versuche. Bitte versuchen Sie es später erneut.'
+                    'error' => 'Das letzte Update wurde erst vor Kurzem gestartet. Versuche es in 5 Minuten noch einmal.'
                 ]);
                 exit();
             }
@@ -179,7 +179,7 @@ try {
                 echo json_encode([
                     'success' => false,
                     'error' => $result['error'] ?? 'Update fehlgeschlagen',
-                    'rollback' => true
+                    'rollback' => !empty($result['rollback'])
                 ]);
             }
             break;

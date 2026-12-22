@@ -410,6 +410,7 @@ class Updater {
             ]);
             
             // Rollback on error
+            $rolledBack = false;
             if ($appBackupPath) {
                 try {
                     $this->log('Attempting rollback', 'INFO', ['backup_path' => $appBackupPath]);
@@ -418,9 +419,9 @@ class Updater {
                             @unlink($this->projectRoot . '/' . $file);
                         }
                     }
-                    $this->restoreFromBackup($appBackupPath);
-                    $this->restoreFromBackup($backupPath);
-                    $this->log('Rollback successful', 'INFO');
+                    $appRestored = $this->restoreFromBackup($appBackupPath);
+                    $rolledBack = $this->restoreFromBackup($backupPath) && $appRestored;
+                    $this->log($rolledBack ? 'Rollback successful' : 'Rollback incomplete', $rolledBack ? 'INFO' : 'ERROR');
                 } catch (Exception $rollbackError) {
                     $this->log('Rollback failed', 'ERROR', [
                         'error' => $rollbackError->getMessage(),
@@ -443,7 +444,8 @@ class Updater {
                 'files_updated' => 0,
                 'files_removed' => 0,
                 'backup_path' => $backupPath,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
+                'rollback' => $rolledBack
             ];
         }
     }
@@ -735,6 +737,7 @@ class Updater {
             RecursiveIteratorIterator::SELF_FIRST
         );
         
+        $complete = true;
         foreach ($iterator as $file) {
             if ($file->isFile()) {
                 $relativePath = str_replace($backupPath . DIRECTORY_SEPARATOR, '', $file->getPathname());
@@ -747,11 +750,11 @@ class Updater {
                     @mkdir($destDir, 0755, true);
                 }
                 
-                @copy($file->getPathname(), $destPath);
+                $complete = @copy($file->getPathname(), $destPath) && $complete;
             }
         }
         
-        return true;
+        return $complete;
     }
     
     /**
@@ -998,7 +1001,11 @@ class Updater {
      */
     private function getPhpApiVersion(): string {
         $version = PHP_VERSION;
-        if (version_compare($version, '8.3', '>=')) {
+        if (version_compare($version, '8.5', '>=')) {
+            return '20250925';
+        } elseif (version_compare($version, '8.4', '>=')) {
+            return '20240924';
+        } elseif (version_compare($version, '8.3', '>=')) {
             return '20230831';
         } elseif (version_compare($version, '8.2', '>=')) {
             return '20220829';
@@ -1050,16 +1057,16 @@ class Updater {
                     if (!empty($extData['so_files'])) {
                         $diagnosis .= "\n- " . $ext . ".so-Dateien gefunden: " . implode(', ', $extData['so_files']);
                         if ($wrongVersion && $apiVersion) {
-                            $diagnosis .= "\n- ⚠️ WARNUNG: Gefundene " . $ext . ".so ist für API-Version " . $apiVersion . 
+                            $diagnosis .= "\n- Achtung: Die gefundene " . $ext . ".so ist für API-Version " . $apiVersion . 
                                         " aber PHP " . PHP_VERSION . " benötigt " . $expectedApi;
                         }
                     }
                     
                     $message = "PHP 'zip'-Extension ist nicht geladen.\n\n" . $diagnosis . "\n\n" .
-                        "⚠️ Installationsmethoden:\n\n";
+                        "Installation:\n\n";
                     
                     if ($wrongVersion && $apiVersion) {
-                        $message .= "⚠️ PROBLEM: Sie haben " . $ext . ".so für eine andere PHP-Version!\n\n" .
+                        $message .= "Du hast " . $ext . ".so für eine andere PHP-Version.\n\n" .
                             "Lösung:\n" .
                             "  1. php-zip neu installieren:\n" .
                             "     sudo apt-get remove php-zip\n" .

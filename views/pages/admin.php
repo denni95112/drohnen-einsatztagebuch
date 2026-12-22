@@ -24,14 +24,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
         $url = trim($_POST['dashboard_api_url'] ?? '');
         $token = trim($_POST['dashboard_api_token'] ?? '');
         if ($url === '') {
-            echo json_encode(['success' => false, 'error' => 'Bitte API-URL eingeben.']);
+            echo json_encode(['success' => false, 'error' => 'Trage zuerst die Adresse ein.']);
             exit;
         }
         if ($token === '') {
             $token = trim($config['dashboard_api_token'] ?? '');
         }
         if ($token === '') {
-            echo json_encode(['success' => false, 'error' => 'Bitte API-Token eingeben oder zuerst speichern.']);
+            echo json_encode(['success' => false, 'error' => 'Trage zuerst den API-Token ein.']);
             exit;
         }
         $baseUrl = rtrim(preg_replace('#/+$#', '', $url), '/');
@@ -552,424 +552,340 @@ if (isset($_POST['delete_logo']) && !empty($config['logo_path'])) {
     }
 }
 
+$dbExists = file_exists($dbFile);
+$hasStoredLogo = !empty($config['logo_path']) && file_exists(dirname(__DIR__, 2) . '/' . $config['logo_path']);
+$dashboardApiUrl = (string)($config['dashboard_api_url'] ?? '');
+$dashboardApiTokenSet = !empty($config['dashboard_api_token']);
+$dashboardApiConnected = $dashboardApiUrl !== '' && $dashboardApiTokenSet;
+$adminUrl = '/public/index.php?page=admin';
 ?>
-
 <!DOCTYPE html>
 <html lang="de">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Verwaltung</title>
-    <link rel="stylesheet" href="<?= getVersionedAsset('css/styles.css') ?>">
+    <title>Verwaltung - Einsatztagebuch</title>
+    <?php include dirname(__DIR__) . '/layouts/head.php'; ?>
+    <link rel="stylesheet" href="<?= getVersionedAsset('css/admin.css') ?>">
 </head>
 <body>
-
 <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
+<main>
+<div class="page-title"><h1>Verwaltung</h1></div>
 
-<h2>Admin Verwaltung</h2>
-
-<?php if (isset($_GET['error'])): ?>
-    <div class="error-message">
-        <?php 
+<?php if ($_SERVER['REQUEST_METHOD'] === 'POST'): // Every successful action above redirects ?>
+    <div class="error-message" role="alert">Das hat nicht geklappt, es wurde nichts geändert. Prüfe bei Dateien das Format und die Größe (höchstens <?= htmlspecialchars(ini_get('upload_max_filesize')) ?>B) und ob der Server in den Ordner config schreiben darf.</div>
+<?php elseif (isset($_GET['error'])): ?>
+    <div class="error-message" role="alert">
+        <?php
         $errorMessages = [
-            "libs_reinstall_failed" => "Fehler beim Neuinstallieren der Bibliotheken!",
+            "libs_reinstall_failed" => "Die Bibliotheken konnten nicht installiert werden. Prüfe, ob der Server GitHub erreicht, und versuche es noch einmal.",
             "db_ungueltig" => "Die Datei ist keine gültige Datenbank dieser App. Es wurde nichts geändert."
         ];
-        echo $errorMessages[$_GET['error']] ?? "Ein Fehler ist aufgetreten!";
+        echo $errorMessages[$_GET['error']] ?? "Das hat nicht geklappt. Versuche es noch einmal.";
         ?>
     </div>
-<?php endif; ?>
-
-<?php if (isset($_GET['success'])): ?>
-    <div class="success-message">
-        <?php 
+<?php elseif (isset($_GET['success'])): ?>
+    <div class="success-message" role="status">
+        <?php
         $messages = [
-            "einsaetze_geloescht" => "Alle Einsätze wurden gelöscht!",
-            "db_hochgeladen" => "Datenbank erfolgreich hochgeladen!",
-            "db_geloescht" => "Datenbankdatei gelöscht!",
-            "db_neu_erstellt" => "Neue Datenbank angelegt!",
-            "einheit_geaendert" => "Einheit erfolgreich geändert!",
-            "passwort_geaendert" => "Passwort wurde geändert!",
-            "logo_geaendert" => "Logo erfolgreich hochgeladen!",
-            "logo_geloescht" => "Logo erfolgreich gelöscht!",
-            "libs_reinstalled" => "Bibliotheken erfolgreich neu installiert!",
-            "dashboard_api_gespeichert" => "Dashboard-API-Einstellungen gespeichert. API-Token ist aktiv – Personal und Drohnen werden vom Flug-Dienstbuch geladen."
+            "einsaetze_geloescht" => "Alle Einsätze wurden gelöscht.",
+            "db_hochgeladen" => "Die Datenbank wurde hochgeladen.",
+            "db_geloescht" => "Die Datenbank wurde gelöscht.",
+            "db_neu_erstellt" => "Die Datenbank wurde neu angelegt.",
+            "einheit_geaendert" => "Der Name der Einheit wurde geändert.",
+            "passwort_geaendert" => "Das Admin-Passwort wurde geändert.",
+            "logo_geaendert" => "Das Logo wurde hochgeladen.",
+            "logo_geloescht" => "Das Logo wurde gelöscht.",
+            "libs_reinstalled" => "Die Bibliotheken wurden neu installiert.",
+            "dashboard_api_gespeichert" => $dashboardApiConnected
+                ? "Die Verbindung wurde gespeichert. Personal und Drohnen kommen jetzt aus dem Flug- und Dienstbuch."
+                : "Die Einstellungen wurden gespeichert. Für die Verbindung fehlt noch " . ($dashboardApiUrl === '' ? "die Adresse." : "der Token.")
         ];
-        echo $messages[$_GET['success']] ?? "Aktion erfolgreich!";
+        echo $messages[$_GET['success']] ?? "Gespeichert.";
         ?>
     </div>
 <?php endif; ?>
 
 <div class="admin-sections">
-    <!-- Datenbank Verwaltung -->
-    <div class="admin-section">
-        <h3>📊 Datenbank Verwaltung</h3>
-        <div class="admin-actions">
-            <form method="get" action="/public/index.php" class="admin-action-item">
-                <input type="hidden" name="page" value="admin">
-                <input type="hidden" name="download_db" value="1">
-                <button type="submit" class="btn-action">
-                    <span class="action-icon">⬇️</span>
-                    <span>Datenbank herunterladen</span>
-                </button>
-            </form>
-            
-            <form method="post" action="/public/index.php?page=admin" enctype="multipart/form-data" class="admin-action-item">
-                <?= csrfField() ?>
-                <label class="file-input-label">
-                    <input type="file" name="db_upload" required class="file-input">
-                    <span class="file-input-button">📤 Datei auswählen</span>
-                    <span class="file-input-text">Keine Datei ausgewählt</span>
-                </label>
-                <button type="submit" class="btn-action">Datenbank hochladen</button>
-            </form>
-            
-            <?php if (!file_exists($dbFile)): ?>
-            <form method="post" class="admin-action-item">
-                <?= csrfField() ?>
-                <button type="submit" name="create_db" class="btn-action">
-                    <span class="action-icon">➕</span>
-                    <span>Datenbank neu anlegen</span>
-                </button>
-            </form>
-            <?php endif; ?>
-        </div>
-    </div>
-
-    <!-- Einsätze Verwaltung -->
-    <div class="admin-section admin-section-danger">
-        <h3>⚠️ Einsätze Verwaltung</h3>
-        <form method="post" onsubmit="return confirm('Wirklich alle Einsätze löschen? Diese Aktion kann nicht rückgängig gemacht werden!')">
-            <?= csrfField() ?>
-            <button type="submit" name="delete_all_einsaetze" class="danger btn-full">
-                🗑️ Alle Einsätze löschen
-            </button>
+    <!-- Datenbank -->
+    <section class="card pad stack">
+        <h2>Datenbank</h2>
+        <form method="get" action="/public/index.php" class="stack">
+            <input type="hidden" name="page" value="admin">
+            <input type="hidden" name="download_db" value="1">
+            <p class="sub">Lade regelmäßig eine Sicherung herunter und bewahre sie außerhalb des Servers auf.</p>
+            <div class="actions">
+                <button type="submit" class="btn btn-primary"<?= $dbExists ? '' : ' disabled' ?>><?= icon('download') ?>Datenbank herunterladen</button>
+            </div>
         </form>
-    </div>
+        <form method="post" action="<?= $adminUrl ?>" enctype="multipart/form-data" class="stack admin-part">
+            <?= csrfField() ?>
+            <div class="field">
+                <label for="db_upload">Sicherung einspielen</label>
+                <input type="file" id="db_upload" name="db_upload" accept=".db,.sqlite" aria-describedby="db-upload-hint" required>
+                <p class="hint" id="db-upload-hint">Ersetzt alle Einsätze, das Personal und die Drohnen durch den Stand der Datei.</p>
+            </div>
+            <div class="actions">
+                <button type="submit" class="btn"><?= icon('upload') ?>Datenbank hochladen</button>
+            </div>
+        </form>
+        <?php if (!$dbExists): ?>
+        <form method="post" action="<?= $adminUrl ?>" class="stack admin-part">
+            <?= csrfField() ?>
+            <p>Es gibt keine Datenbank. Lege eine neue an oder spiele eine Sicherung ein.</p>
+            <div class="actions">
+                <button type="submit" name="create_db" class="btn">Datenbank neu anlegen</button>
+            </div>
+        </form>
+        <?php endif; ?>
+    </section>
 
     <!-- Einstellungen -->
-    <div class="admin-section">
-        <h3>⚙️ Einstellungen</h3>
-        
-        <form method="post" class="admin-form-item">
+    <section class="card pad stack">
+        <h2>Einstellungen</h2>
+        <form method="post" action="<?= $adminUrl ?>" class="field">
             <?= csrfField() ?>
-            <label>Name der Einheit:</label>
-            <input type="text" name="einheit" value="<?= htmlspecialchars($config['navigation_title']) ?>" required>
-            <button type="submit" name="update_unit" class="btn-action-inline">💾 Speichern</button>
-        </form>
-
-        <form method="post" class="admin-form-item">
-            <?= csrfField() ?>
-            <label>Admin Passwort ändern:</label>
-            <input type="password" name="admin_passwort" placeholder="Neues Passwort eingeben" required>
-            <button type="submit" name="update_password" class="btn-action-inline">🔒 Passwort ändern</button>
-        </form>
-    </div>
-
-    <!-- Dashboard-Integration (Flug-Dienstbuch API) -->
-    <div class="admin-section">
-        <h3>🔗 Dashboard-Integration (Flug-Dienstbuch)</h3>
-        <p>Optional: Verbindung zum <strong>Drohnen-Flug-und-Dienstbuch</strong> per API (Token). Wenn konfiguriert, werden Piloten, Drohnen und Flugstandorte von dort geladen und Flüge per API übertragen. Ansonsten kann weiterhin der Datenbank-Pfad (Setup) genutzt werden.</p>
-        <?php
-        $configPath = dirname(__DIR__, 2) . '/config/config.php';
-        $configDashboard = file_exists($configPath) ? (array) include $configPath : [];
-        $dashboardApiUrl = isset($configDashboard['dashboard_api_url']) ? (string) $configDashboard['dashboard_api_url'] : '';
-        $dashboardApiTokenSet = !empty($configDashboard['dashboard_api_token'] ?? '');
-        $dashboardApiConnected = $dashboardApiUrl !== '' && $dashboardApiTokenSet;
-        ?>
-        <form method="post" id="dashboard-api-form" class="admin-form-item">
-            <?= csrfField() ?>
-            <label for="dashboard_api_url">API-Basis-URL (Flug-Dienstbuch)</label>
-            <input type="url" id="dashboard_api_url" name="dashboard_api_url" value="<?= htmlspecialchars($dashboardApiUrl) ?>" placeholder="z. B. https://mein-server.de/flug-dienstbuch" style="max-width: 400px; width: 100%; padding: 0.5rem;">
-            <label for="dashboard_api_token" style="margin-top: 0.75rem;">API-Token</label>
-            <div class="dashboard-token-row">
-                <input type="password" id="dashboard_api_token" name="dashboard_api_token" placeholder="<?= $dashboardApiTokenSet ? '•••••••• (leer lassen = unverändert)' : 'Token aus dem Flug-Dienstbuch (Admin → API-Tokens)' ?>" autocomplete="off">
-                <button type="button" id="dashboard-api-token-toggle" class="btn-action-inline" title="Anzeigen/Verbergen">👁</button>
+            <label for="einheit">Name der Einheit</label>
+            <div class="admin-line">
+                <input type="text" id="einheit" name="einheit" value="<?= htmlspecialchars($config['navigation_title'] ?? '') ?>" aria-describedby="einheit-hint" required>
+                <button type="submit" name="update_unit" class="btn">Name speichern</button>
             </div>
-            <?php if ($dashboardApiTokenSet): ?>
-            <p class="dashboard-token-set-hint">✓ API-Token ist gespeichert. Personal, Drohnen und Flugstandorte werden vom Flug-Dienstbuch geladen.</p>
-            <?php endif; ?>
-            <div class="admin-actions" style="margin-top: 0.75rem;">
-                <button type="submit" name="save_dashboard_api" class="btn-action">💾 Einstellungen speichern</button>
-                <button type="button" id="dashboard-api-test-btn" class="btn-action">🔌 Verbindung testen</button>
-            </div>
-            <div id="dashboard-api-status" class="dashboard-api-status" style="display: none;"></div>
+            <p class="hint" id="einheit-hint">Steht in der Navigation und bei der Anmeldung.</p>
         </form>
-    </div>
-
-    <!-- Library Management -->
-    <div class="admin-section">
-        <h3>📚 Bibliotheken Verwaltung</h3>
-        <p>Benötigte Bibliotheken neu installieren (dompdf, phpqrcode)</p>
-        <?php 
-        $allLibraries = getAllLibraries();
-        $libStatus = [];
-        foreach ($allLibraries as $key => $lib) {
-            $libStatus[$key] = file_exists($lib['path']);
-        }
-        ?>
-        <form method="post" id="libReinstallForm">
+        <form method="post" action="<?= $adminUrl ?>" class="field admin-part">
             <?= csrfField() ?>
-            <?php foreach ($allLibraries as $key => $lib): ?>
-            <label style="display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0;">
-                <input type="checkbox" name="lib_<?= $key ?>" value="1" checked>
-                <strong><?= htmlspecialchars($lib['name']) ?></strong>
-                <span style="color: <?= $libStatus[$key] ? '#28a745' : '#dc3545' ?>">
-                    (<?= $libStatus[$key] ? '✓ Installiert' : '✗ Fehlt' ?>)
-                </span>
-            </label>
-            <?php endforeach; ?>
-            <button type="submit" name="reinstall_libs" id="reinstallLibsBtn" class="btn-action" style="margin-top: 1rem;">
-                <span class="action-icon">📥</span>
-                <span>Ausgewählte Bibliotheken neu installieren</span>
-            </button>
-            <div id="reinstallStatus" style="margin-top: 1rem;"></div>
-        </form>
-    </div>
-
-    <!-- Update Tool -->
-    <div class="admin-section">
-        <h3>🔄 Update Tool</h3>
-        <p>Prüfen Sie auf neue Versionen und aktualisieren Sie die Anwendung direkt über die Website.</p>
-        <div class="admin-actions">
-            <a href="../updater/updater_page.php" class="btn-action" style="display: inline-flex; align-items: center; gap: 0.5rem; text-decoration: none;">
-                <span class="action-icon">🔄</span>
-                <span>Update Tool öffnen</span>
-            </a>
-        </div>
-    </div>
-
-    <!-- Logo Verwaltung -->
-    <div class="admin-section">
-        <h3>🖼️ Logo Verwaltung</h3>
-        
-        <?php 
-        $logoFullPathForDisplay = dirname(__DIR__, 2) . '/' . ($config['logo_path'] ?? '');
-        $logoUrlForDisplay = function_exists('getLogoUrl') ? getLogoUrl() : '';
-        if (!empty($config['logo_path']) && file_exists($logoFullPathForDisplay)): ?>
-        <div class="current-logo">
-            <p><strong>Aktuelles Logo:</strong></p>
-            <div class="logo-preview">
-                <img src="<?= htmlspecialchars($logoUrlForDisplay) ?>" alt="Logo">
+            <label for="admin_passwort">Neues Admin-Passwort</label>
+            <div class="admin-line">
+                <input type="password" id="admin_passwort" name="admin_passwort" autocomplete="new-password" aria-describedby="admin-passwort-hint" required>
+                <button type="submit" name="update_password" class="btn">Passwort speichern</button>
             </div>
-        </div>
+            <p class="hint" id="admin-passwort-hint">Wer sich damit anmeldet, sieht auch Einsatzliste, Personal, Drohnen und diese Verwaltung.</p>
+        </form>
+    </section>
+
+    <!-- Verbindung zum Flug- und Dienstbuch -->
+    <section class="card pad stack">
+        <h2>Verbindung zum Flug- und Dienstbuch</h2>
+        <p class="sub">Personal, Drohnen und Flugstandorte kommen dann aus dem Flug- und Dienstbuch, Flüge werden dorthin übertragen. Ohne Verbindung pflegst du Personal und Drohnen hier.</p>
+        <?php if ($dashboardApiTokenSet): ?>
+            <p><span class="state <?= $dashboardApiConnected ? 'state-ok' : 'state-stop' ?>"><?= $dashboardApiConnected ? 'Adresse und Token sind gespeichert' : 'Token gespeichert, Adresse fehlt' ?></span></p>
         <?php endif; ?>
-        
-        <form method="post" enctype="multipart/form-data" class="admin-form-item">
+        <form method="post" action="<?= $adminUrl ?>" id="dashboard-api-form" class="stack">
             <?= csrfField() ?>
-            <label class="file-input-label">
-                <input type="file" name="logo" accept="image/jpeg,image/jpg,image/png,image/gif,image/svg+xml,image/webp" class="file-input">
-                <span class="file-input-button">📁 Logo auswählen</span>
-                <span class="file-input-text">Keine Datei ausgewählt</span>
-            </label>
-            <div class="logo-actions">
-                <button type="submit" class="btn-action">📤 Logo hochladen</button>
-                <?php if (!empty($config['logo_path']) && file_exists($logoFullPathForDisplay)): ?>
-                    <button type="submit" name="delete_logo" class="danger btn-action" onclick="return confirm('Logo wirklich löschen?')">🗑️ Logo löschen</button>
+            <div class="field">
+                <label for="dashboard_api_url">Adresse</label>
+                <input type="url" id="dashboard_api_url" name="dashboard_api_url" value="<?= htmlspecialchars($dashboardApiUrl) ?>" placeholder="https://mein-server.de/flug-dienstbuch">
+            </div>
+            <div class="field">
+                <label for="dashboard_api_token">API-Token</label>
+                <div class="admin-line">
+                    <input type="password" id="dashboard_api_token" name="dashboard_api_token" autocomplete="off" aria-describedby="dashboard-token-hint">
+                    <button type="button" id="dashboard-api-token-toggle" class="btn" aria-label="Token anzeigen">Anzeigen</button>
+                </div>
+                <p class="hint" id="dashboard-token-hint"><?= $dashboardApiTokenSet ? 'Leer lassen, um den gespeicherten Token zu behalten.' : 'Du erstellst ihn im Flug- und Dienstbuch unter Verwaltung, API-Tokens.' ?></p>
+            </div>
+            <div class="actions">
+                <button type="submit" name="save_dashboard_api" class="btn btn-primary">Verbindung speichern</button>
+                <button type="button" id="dashboard-api-test-btn" class="btn">Verbindung testen</button>
+            </div>
+            <div id="dashboard-api-status" class="note" role="status" style="display: none;"></div>
+        </form>
+    </section>
+
+    <!-- Logo -->
+    <section class="card pad stack">
+        <h2>Logo</h2>
+        <?php if ($hasStoredLogo): ?>
+        <div class="logo-preview">
+            <img src="<?= htmlspecialchars(getLogoUrl()) ?>" alt="Aktuelles Logo">
+        </div>
+        <?php else: ?>
+        <p class="sub">Noch kein Logo vorhanden. Es erscheint in der Navigation und bei der Anmeldung.</p>
+        <?php endif; ?>
+        <form method="post" action="<?= $adminUrl ?>" enctype="multipart/form-data" class="stack">
+            <?= csrfField() ?>
+            <div class="field">
+                <label for="logo"><?= $hasStoredLogo ? 'Neues Logo' : 'Logo wählen' ?></label>
+                <input type="file" id="logo" name="logo" accept="image/jpeg,image/jpg,image/png,image/gif,image/svg+xml,image/webp" aria-describedby="logo-hint" required>
+                <p class="hint" id="logo-hint">JPEG, PNG, GIF, SVG oder WebP</p>
+            </div>
+            <div class="actions">
+                <button type="submit" class="btn">Logo hochladen</button>
+                <?php if ($hasStoredLogo): ?>
+                <button type="submit" form="logo-delete-form" name="delete_logo" value="1" class="btn btn-danger">Logo löschen</button>
                 <?php endif; ?>
             </div>
         </form>
-    </div>
+        <?php if ($hasStoredLogo): // Own form: a file chosen above must not be uploaded instead ?>
+        <form method="post" action="<?= $adminUrl ?>" id="logo-delete-form" onsubmit="return confirm('Logo wirklich löschen?');" hidden>
+            <?= csrfField() ?>
+        </form>
+        <?php endif; ?>
+    </section>
+
+    <!-- Bibliotheken -->
+    <section class="card pad stack">
+        <h2>Bibliotheken</h2>
+        <p class="sub">dompdf erstellt die PDF-Protokolle, phpqrcode die QR-Codes. Installiere sie neu, wenn eines davon nicht funktioniert.</p>
+        <form method="post" action="<?= $adminUrl ?>" id="libReinstallForm" class="stack">
+            <?= csrfField() ?>
+            <div>
+                <?php foreach (getAllLibraries() as $key => $lib): $installed = file_exists($lib['path']); ?>
+                <label class="check">
+                    <input type="checkbox" name="lib_<?= $key ?>" value="1" checked>
+                    <span><?= htmlspecialchars($lib['name']) ?></span>
+                    <span class="state <?= $installed ? 'state-ok' : 'state-stop' ?>"><?= $installed ? 'Installiert' : 'Fehlt' ?></span>
+                </label>
+                <?php endforeach; ?>
+            </div>
+            <div class="actions">
+                <button type="submit" name="reinstall_libs" id="reinstallLibsBtn" class="btn">Ausgewählte neu installieren</button>
+            </div>
+            <div id="reinstallStatus" class="stack" role="status" style="display: none;"></div>
+        </form>
+    </section>
+
+    <!-- Updates -->
+    <section class="card pad stack">
+        <h2>Updates</h2>
+        <p class="sub">Installiert ist Version <?= htmlspecialchars(APP_VERSION) ?>. Das Update-Tool sucht neue Versionen und installiert sie.</p>
+        <div class="actions">
+            <a href="/updater/updater_page.php" class="btn">Update-Tool öffnen</a>
+            <a href="/public/index.php?page=changelog" class="btn">Changelog ansehen</a>
+        </div>
+    </section>
 </div>
 
-<nav class="back-btn-wrapper" aria-label="Zurück zur Übersicht">
-    <a href="/public/index.php?page=index" class="back-btn" id="admin-back-btn">Zurück zur Übersicht</a>
-</nav>
-
+<!-- Gefahrenbereich -->
+<section class="card pad stack admin-danger">
+    <h2>Gefahrenbereich</h2>
+    <form method="post" action="<?= $adminUrl ?>" class="stack" onsubmit="return confirm('Wirklich alle Einsätze löschen? Das lässt sich nicht rückgängig machen.');">
+        <?= csrfField() ?>
+        <p>Löscht alle Einsätze mit ihren Protokollen. Personal und Drohnen bleiben erhalten. Lade vorher eine Sicherung herunter.</p>
+        <div class="actions">
+            <button type="submit" name="delete_all_einsaetze" class="btn btn-danger">Alle Einsätze löschen</button>
+        </div>
+    </form>
+</section>
+</main>
 <?php include dirname(__DIR__) . '/layouts/footer.php'; ?>
 
 <script>
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
-
 document.addEventListener('DOMContentLoaded', function() {
-    // First-click fix: something overlays header/back link. Intercept in capture phase by position.
-    var indexUrl = '/public/index.php?page=index';
-    document.addEventListener('click', function(e) {
-        if (e.button !== 0) return;
-        // Real links in the header (Wiki, update notification) keep their own target
-        if (e.target.closest && e.target.closest('a')) return;
-        var header = document.querySelector('.page-header');
-        var backWrapper = document.querySelector('.back-btn-wrapper');
-        var headerLink = header && header.querySelector('a[href*="index.php"]');
-        var backLink = document.getElementById('admin-back-btn');
-        var x = e.clientX, y = e.clientY;
-        if (header) {
-            var r = header.getBoundingClientRect();
-            if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
-                e.preventDefault();
-                e.stopPropagation();
-                window.location.href = (headerLink && headerLink.href) ? headerLink.href : indexUrl;
-                return;
-            }
-        }
-        if (backWrapper) {
-            var r = backWrapper.getBoundingClientRect();
-            if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
-                e.preventDefault();
-                e.stopPropagation();
-                window.location.href = (backLink && backLink.getAttribute('href')) || indexUrl;
-                return;
-            }
-        }
-    }, true);
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
 
-    const fileInputs = document.querySelectorAll('.file-input');
-    
-    fileInputs.forEach(input => {
-        const textSpan = input.nextElementSibling.nextElementSibling;
-        
-        input.addEventListener('change', function() {
-            if (this.files && this.files.length > 0) {
-                textSpan.textContent = this.files[0].name;
-                textSpan.style.color = '#10b981';
-                textSpan.style.fontStyle = 'normal';
-            } else {
-                textSpan.textContent = 'Keine Datei ausgewählt';
-                textSpan.style.color = '#64748b';
-                textSpan.style.fontStyle = 'italic';
-            }
-        });
-    });
-    
-    // Dashboard API: token visibility toggle
+    // Token: show or hide what was typed
     const tokenInput = document.getElementById('dashboard_api_token');
     const tokenToggle = document.getElementById('dashboard-api-token-toggle');
-    if (tokenToggle && tokenInput) {
-        tokenToggle.addEventListener('click', function() {
-            if (tokenInput.type === 'password') {
-                tokenInput.type = 'text';
-                tokenToggle.textContent = '🙈';
-            } else {
-                tokenInput.type = 'password';
-                tokenToggle.textContent = '👁';
+    tokenToggle.addEventListener('click', function() {
+        const show = tokenInput.type === 'password';
+        tokenInput.type = show ? 'text' : 'password';
+        tokenToggle.textContent = show ? 'Verbergen' : 'Anzeigen';
+        tokenToggle.setAttribute('aria-label', show ? 'Token verbergen' : 'Token anzeigen');
+    });
+
+    // Test the connection with the values in the form, without saving them
+    const testBtn = document.getElementById('dashboard-api-test-btn');
+    const apiForm = document.getElementById('dashboard-api-form');
+    const apiStatus = document.getElementById('dashboard-api-status');
+
+    function showApiStatus(text, state) {
+        apiStatus.style.display = 'block';
+        apiStatus.className = 'note' + (state ? ' note-' + state : '');
+        apiStatus.textContent = text;
+    }
+
+    testBtn.addEventListener('click', function() {
+        testBtn.disabled = true;
+        showApiStatus('Prüfe Verbindung…');
+        const formData = new FormData();
+        formData.append('ajax', 'test_dashboard_api');
+        formData.append('csrf_token', apiForm.querySelector('[name=csrf_token]').value);
+        formData.append('dashboard_api_url', document.getElementById('dashboard_api_url').value.trim());
+        formData.append('dashboard_api_token', tokenInput.value.trim());
+        fetch('/public/index.php?page=admin', {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(r => r.text().then(text => {
+            try {
+                return JSON.parse(text);
+            } catch (e) {
+                throw new Error(text ? text.replace(/<[^>]+>/g, ' ').trim().slice(0, 300) : 'HTTP ' + r.status);
             }
-        });
-    }
+        }))
+        .then(data => {
+            if (data.success) {
+                showApiStatus(data.message || 'Verbindung erfolgreich.', 'ok');
+            } else {
+                showApiStatus(data.error || 'Der Server hat keinen Grund genannt. Prüfe Adresse und Token.', 'stop');
+            }
+        })
+        .catch(error => showApiStatus('Der Test hat nicht geklappt: ' + error.message, 'stop'))
+        .finally(() => { testBtn.disabled = false; });
+    });
 
-    // Dashboard API: test connection
-    const dashboardTestBtn = document.getElementById('dashboard-api-test-btn');
-    const dashboardApiForm = document.getElementById('dashboard-api-form');
-    const dashboardApiStatus = document.getElementById('dashboard-api-status');
-    if (dashboardTestBtn && dashboardApiForm && dashboardApiStatus) {
-        dashboardTestBtn.addEventListener('click', function() {
-            var url = document.getElementById('dashboard_api_url').value.trim();
-            var token = document.getElementById('dashboard_api_token').value.trim();
-            dashboardApiStatus.style.display = 'block';
-            dashboardApiStatus.className = 'dashboard-api-status dashboard-api-status-pending';
-            dashboardApiStatus.textContent = 'Prüfe Verbindung…';
-            var formData = new FormData();
-            formData.append('ajax', 'test_dashboard_api');
-            formData.append('csrf_token', dashboardApiForm.querySelector('[name=csrf_token]').value);
-            formData.append('dashboard_api_url', url);
-            formData.append('dashboard_api_token', token);
-            fetch(dashboardApiForm.action || '/public/index.php?page=admin', {
-                method: 'POST',
-                body: formData,
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }
-            })
-            .then(function(r) {
-                return r.text().then(function(text) {
-                    var data;
-                    try {
-                        data = JSON.parse(text);
-                    } catch (e) {
-                        throw new Error(text ? text.replace(/<[^>]+>/g, ' ').trim().slice(0, 300) : ('HTTP ' + r.status));
-                    }
-                    if (!r.ok && data && !data.error) {
-                        data = { success: false, error: 'HTTP ' + r.status };
-                    }
-                    return data;
+    // Reinstall libraries
+    const libForm = document.getElementById('libReinstallForm');
+    const libBtn = document.getElementById('reinstallLibsBtn');
+    const libStatus = document.getElementById('reinstallStatus');
+    const libNote = (text, state) => '<p class="note' + (state ? ' note-' + state : '') + '">' + escapeHtml(text) + '</p>';
+
+    libForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        libStatus.style.display = '';
+        if (!libForm.querySelector('input[type="checkbox"]:checked')) {
+            libStatus.innerHTML = libNote('Wähle mindestens eine Bibliothek.', 'stop');
+            return;
+        }
+
+        libBtn.disabled = true;
+        libStatus.innerHTML = libNote('Die Bibliotheken werden heruntergeladen. Das kann einige Minuten dauern.');
+
+        const formData = new FormData(libForm);
+        formData.append('ajax', '1');
+        formData.append('reinstall_libs', '1');
+
+        fetch('/public/index.php?page=admin', {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(response => {
+            const contentType = response.headers.get('content-type') || '';
+            if (!contentType.includes('application/json')) {
+                return response.text().then(text => {
+                    throw new Error('Unerwartete Antwort vom Server: ' + text.substring(0, 200));
                 });
-            })
-            .then(function(data) {
-                dashboardApiStatus.className = 'dashboard-api-status ' + (data.success ? 'dashboard-api-status-ok' : 'dashboard-api-status-error');
-                dashboardApiStatus.textContent = data.success ? (data.message || 'Verbindung erfolgreich.') : (data.error || 'Fehler');
-            })
-            .catch(function(err) {
-                dashboardApiStatus.className = 'dashboard-api-status dashboard-api-status-error';
-                dashboardApiStatus.textContent = err && err.message ? err.message : 'Netzwerkfehler.';
+            }
+            return response.json();
+        })
+        .then(data => {
+            const results = Object.entries(data.results || {});
+            let html = data.error ? libNote(data.error, 'stop') : '';
+            results.forEach(([lib, result]) => {
+                html += result.success
+                    ? libNote(lib + ' ist installiert.', 'ok')
+                    : libNote(lib + ': ' + (result.error || 'Die Installation hat nicht geklappt.'), 'stop');
             });
-        });
-    }
-
-    // Library reinstallation form handler
-    const libReinstallForm = document.getElementById('libReinstallForm');
-    if (libReinstallForm) {
-        libReinstallForm.addEventListener('submit', function(e) {
-            e.preventDefault();
-            const btn = document.getElementById('reinstallLibsBtn');
-            const status = document.getElementById('reinstallStatus');
-            const originalText = btn.innerHTML;
-            
-            btn.disabled = true;
-            btn.innerHTML = '<span class="action-icon">⏳</span><span>Lädt herunter...</span>';
-            status.style.display = 'block';
-            status.innerHTML = '<p style="color: #856404;">Bibliotheken werden heruntergeladen, bitte warten...</p>';
-            
-            const formData = new FormData(libReinstallForm);
-            formData.append('ajax', '1');
-            formData.append('reinstall_libs', '1');
-            
-            fetch('/public/index.php?page=admin', {
-                method: 'POST',
-                body: formData,
-                headers: {
-                    'X-Requested-With': 'XMLHttpRequest'
-                }
-            })
-            .then(response => {
-                const contentType = response.headers.get('content-type') || '';
-                if (!contentType.includes('application/json')) {
-                    return response.text().then(text => {
-                        throw new Error('Server returned non-JSON response: ' + text.substring(0, 200));
-                    });
-                }
-                return response.json();
-            })
-            .then(data => {
-                let html = '';
-                let allSuccess = true;
-                
-                if (data.error) {
-                    html += '<p style="color: #dc3545; font-weight: 500;">✗ ' + escapeHtml(data.error) + '</p>';
-                    allSuccess = false;
-                }
-                
-                if (data.results) {
-                    for (const [lib, result] of Object.entries(data.results)) {
-                        if (result.success) {
-                            html += '<p style="color: #28a745; font-weight: 500;">✓ ' + escapeHtml(lib) + ' erfolgreich installiert</p>';
-                        } else {
-                            html += '<p style="color: #dc3545; font-weight: 500;">✗ ' + escapeHtml(lib) + ': ' + escapeHtml(result.error || 'Fehler') + '</p>';
-                            allSuccess = false;
-                        }
-                    }
-                }
-                
-                if (allSuccess && data.results && Object.keys(data.results).length > 0) {
-                    html += '<p style="color: #28a745; font-weight: 600;"><strong>Alle Bibliotheken erfolgreich installiert! Seite wird neu geladen...</strong></p>';
-                    setTimeout(() => {
-                        window.location.reload();
-                    }, 2000);
-                }
-                
-                status.innerHTML = html;
-                btn.disabled = false;
-                btn.innerHTML = originalText;
-            })
-            .catch(error => {
-                status.innerHTML = '<p style="color: #dc3545; font-weight: 500;">Fehler: ' + escapeHtml(error.message) + '</p>';
-                btn.disabled = false;
-                btn.innerHTML = originalText;
-            });
-        });
-    }
+            if (!data.error && results.length > 0 && results.every(([, result]) => result.success)) {
+                html += libNote('Fertig. Die Seite wird neu geladen.', 'ok');
+                setTimeout(() => window.location.reload(), 2000);
+            }
+            libStatus.innerHTML = html;
+        })
+        .catch(error => {
+            libStatus.innerHTML = libNote('Die Installation hat nicht geklappt: ' + error.message, 'stop');
+        })
+        .finally(() => { libBtn.disabled = false; });
+    });
 });
 </script>
-
 </body>
 </html>

@@ -98,15 +98,15 @@ if ($dashboardApiManaged) {
     DashboardApiService::syncPilotsToLocalPersonal($personalModel);
 }
 $personal = $personalModel->getAllOrdered();
-$einsatzarten = ["Brandeinsatz", "Ölspur", "Öl auf Gewässer", "Personensuche", "Erkundung", "sonst. TH", "Übung"];
+$einsatzarten = ["Personensuche", "Brandeinsatz", "Erkundung", "Öl auf Gewässer", "Ölspur", "sonst. TH", "Übung"];
 ?>
 <!DOCTYPE html>
 <html lang="de">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neuer Einsatz starten</title>
-    <link rel="stylesheet" href="<?= getVersionedAsset('css/styles.css') ?>">
+    <title>Neuer Einsatz - Einsatztagebuch</title>
+    <?php include dirname(__DIR__) . '/layouts/head.php'; ?>
     <link rel="stylesheet" href="<?= getVersionedAsset('vendor/leaflet/leaflet.css') ?>">
     <link rel="stylesheet" href="<?= getVersionedAsset('css/neuer_einsatz.css') ?>">
     <script src="<?= getVersionedAsset('vendor/leaflet/leaflet.js') ?>"></script>
@@ -119,105 +119,116 @@ $einsatzarten = ["Brandeinsatz", "Ölspur", "Öl auf Gewässer", "Personensuche"
 </head>
 <body>
 <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
-<h2>Neuen Einsatz starten</h2>
-<form method="post" action="/public/index.php?page=neuer_einsatz">
-    <?= csrfField() ?>
-    <label>Einsatznummer:
-        <input type="text" name="einsatznummer" placeholder="(optional, sonst automatisch)">
-    </label>
+<main>
+    <div class="page-title"><h1>Neuer Einsatz</h1></div>
 
-    <label>Adresse des Einsatzortes:
-        <input type="text" name="adresse" id="adresse" required>
-        <button type="button" class="gps-btn" id="gps-btn" onclick="getAddress()">
-            <span id="gps-btn-text">Adresse per GPS ermitteln</span>
-            <span id="gps-spinner" class="gps-spinner" style="display: none;"></span>
-        </button>
-        <button type="button" class="gps-btn map-picker-btn" id="map-picker-open">
-            Position auf Karte wählen
-        </button>
-    </label>
-
-    <input type="hidden" id="gps_lat" name="gps_lat">
-    <input type="hidden" id="gps_lng" name="gps_lng">
-
-    <?php if ($dashboardApiManaged): ?>
-    <label class="checkbox-flugstandort">
-        <input type="checkbox" name="create_flugstandort" id="create_flugstandort" value="1">
-        Als Flugstandort im Flug-Dienstbuch anlegen (Koordinaten erforderlich)
-    </label>
+    <?php if (!$personal): ?>
+        <p class="note note-air">
+            <?php if ($dashboardApiManaged): ?>
+                Aus dem Flug- und Dienstbuch kamen keine Piloten. Lege sie dort an oder prüfe die Verbindung in der Verwaltung.
+            <?php elseif (AuthService::isAdminAuthenticated()): ?>
+                Es ist noch niemand angelegt. Ein Einsatz braucht Gruppenführung und Dokumentation. <a href="/public/index.php?page=personal">Personal anlegen</a>
+            <?php else: ?>
+                Es ist noch niemand angelegt. Ein Einsatz braucht Gruppenführung und Dokumentation. Bitte einen Admin, das Personal anzulegen.
+            <?php endif; ?>
+        </p>
     <?php endif; ?>
 
-    <label>Art des Einsatzes:
-        <select name="einsatzart" required>
-            <option value="">Bitte wählen oder eingeben...</option>
-            <?php foreach ($einsatzarten as $art): 
-                $artEscaped = htmlspecialchars($art); ?>
-                <option value="<?= $artEscaped ?>"><?= $artEscaped ?></option>
-            <?php endforeach; ?>
-        </select>
-    </label>
-
-    <label>Gruppenführer:
-        <select name="gruppenfuehrer_id" required>
-            <?php foreach ($personal as $p): ?>
-                <option value="<?= $p['id'] ?>"><?= htmlspecialchars($p['vorname'] . ' ' . $p['nachname']) ?></option>
-            <?php endforeach; ?>
-        </select>
-    </label>
-
-    <label>Dokumentierende Person:
-        <select name="dokumentierende_id" required>
-            <?php foreach ($personal as $p): ?>
-                <option value="<?= $p['id'] ?>"> <?= htmlspecialchars($p['vorname'] . ' ' . $p['nachname']) ?> </option>
-            <?php endforeach; ?>
-        </select>
-    </label>
-
-    <div style="margin-top: 0.5rem;">
-        <label style="margin-bottom: 1rem; display: block;">Anwesendes Personal:</label>
-        <div style="display: flex; flex-direction: column; gap: 0.5rem;">
-            <?php foreach ($personal as $p): ?>
-                <label style="margin-bottom: 0;">
-                    <input type="checkbox" name="personal[]" value="<?= $p['id'] ?>">
-                    <?= htmlspecialchars($p['vorname'] . ' ' . $p['nachname']) ?>
-                </label>
-            <?php endforeach; ?>
-        </div>
-    </div>
-
-    <div class="centered-btn">
-        <button type="submit" name="einsatz_starten">Einsatz starten</button>
-    </div>
-</form>
-<br><br>
-<a href="/public/index.php?page=index" class="back-btn">Zurück zur Übersicht</a>
-
-<div id="map-picker-modal" class="map-modal" role="dialog" aria-modal="true" aria-labelledby="map-modal-title" hidden>
-    <div class="map-modal-backdrop" id="map-modal-backdrop"></div>
-    <div class="map-modal-panel">
-        <div class="map-modal-header">
-            <h3 id="map-modal-title">Position auf der Karte</h3>
-            <button type="button" class="map-modal-close" id="map-modal-close" aria-label="Schließen">&times;</button>
-        </div>
-        <p class="map-modal-hint">Ort oder Adresse suchen, oder auf die Karte tippen bzw. den Marker ziehen.</p>
-        <div class="map-search-row">
-            <label class="map-search-label" for="map-search-q">Suche</label>
-            <div class="map-search-controls">
-                <input type="search" id="map-search-q" class="map-search-input" placeholder="Stadt, PLZ oder Adresse…" autocomplete="off" maxlength="200">
-                <button type="button" class="gps-btn" id="map-search-btn">Suchen</button>
+    <form method="post" action="/public/index.php?page=neuer_einsatz" class="card pad" id="new-operation-form">
+        <?= csrfField() ?>
+        <input type="hidden" id="gps_lat" name="gps_lat">
+        <input type="hidden" id="gps_lng" name="gps_lng">
+        <div class="form">
+            <div class="field" role="radiogroup" aria-labelledby="art-label">
+                <span class="label" id="art-label">Art des Einsatzes</span>
+                <div class="chips">
+                    <?php foreach ($einsatzarten as $art): ?>
+                        <label class="chip"><input type="radio" name="einsatzart" value="<?= htmlspecialchars($art) ?>" required><span><?= htmlspecialchars(ucfirst($art)) ?></span></label>
+                    <?php endforeach; ?>
+                </div>
             </div>
-            <p id="map-search-msg" class="map-search-msg" hidden></p>
-            <ul id="map-search-results" class="map-search-results" hidden role="listbox" aria-label="Suchergebnisse"></ul>
+
+            <div class="field">
+                <label for="adresse">Einsatzort</label>
+                <input type="text" name="adresse" id="adresse" placeholder="Straße und Ort" pattern=".*\S.*" title="Adresse oder Beschreibung des Ortes" autocomplete="off" required>
+                <div class="actions">
+                    <button type="button" class="btn" id="gps-btn"><?= icon('pin') ?><span id="gps-btn-text">Mein Standort</span></button>
+                    <button type="button" class="btn" id="map-picker-open"><?= icon('map') ?>Auf Karte wählen</button>
+                </div>
+                <p class="hint" id="position-status" role="status">Noch keine Koordinaten (optional).</p>
+                <?php if ($dashboardApiManaged): ?>
+                <label class="check">
+                    <input type="checkbox" name="create_flugstandort" id="create_flugstandort" value="1">
+                    Auch als Standort im Flug- und Dienstbuch anlegen
+                </label>
+                <p class="error-message" id="flugstandort-error" role="alert" hidden></p>
+                <?php endif; ?>
+            </div>
+
+            <div class="cols">
+                <div class="field">
+                    <label for="gruppenfuehrer_id">Gruppenführung</label>
+                    <select name="gruppenfuehrer_id" id="gruppenfuehrer_id" required>
+                        <option value="">Bitte wählen</option>
+                        <?php foreach ($personal as $p): ?>
+                            <option value="<?= (int)$p['id'] ?>"><?= htmlspecialchars($p['vorname'] . ' ' . $p['nachname']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="dokumentierende_id">Dokumentation</label>
+                    <select name="dokumentierende_id" id="dokumentierende_id" required>
+                        <option value="">Bitte wählen</option>
+                        <?php foreach ($personal as $p): ?>
+                            <option value="<?= (int)$p['id'] ?>"><?= htmlspecialchars($p['vorname'] . ' ' . $p['nachname']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+
+            <?php if ($personal): ?>
+            <div class="field" role="group" aria-labelledby="anwesend-label">
+                <span class="label" id="anwesend-label">Anwesend</span>
+                <div class="chips">
+                    <?php foreach ($personal as $p): ?>
+                        <label class="chip"><input type="checkbox" name="personal[]" value="<?= (int)$p['id'] ?>"><span><?= htmlspecialchars($p['vorname'] . ' ' . $p['nachname']) ?></span></label>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <div class="field">
+                <label for="einsatznummer">Einsatznummer (optional)</label>
+                <input type="text" name="einsatznummer" id="einsatznummer" placeholder="<?= date('Ymd') ?>" autocomplete="off" aria-describedby="einsatznummer-hint">
+                <p class="hint" id="einsatznummer-hint">Bleibt das Feld leer, wird die Nummer aus dem Datum gebildet. Du kannst sie später ändern.</p>
+            </div>
+
+            <button type="submit" name="einsatz_starten" class="btn btn-primary btn-big">Einsatz starten</button>
         </div>
-        <div id="map-picker-container" class="map-picker-container"></div>
-        <div class="map-modal-actions">
-            <button type="button" class="gps-btn" id="map-modal-apply">Übernehmen</button>
-            <button type="button" class="map-modal-cancel-btn" id="map-modal-cancel">Abbrechen</button>
+    </form>
+</main>
+
+<div id="map-picker-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="map-modal-title">
+    <div class="modal-content map-dialog" tabindex="-1">
+        <button type="button" class="modal-close" id="map-modal-close" aria-label="Schließen">&times;</button>
+        <div>
+            <h2 id="map-modal-title">Einsatzort auf der Karte</h2>
+            <p class="sub">Suche einen Ort oder tippe auf die Karte. Den Marker kannst du ziehen.</p>
+        </div>
+        <div class="map-search">
+            <input type="search" id="map-search-q" placeholder="Stadt, PLZ oder Adresse" aria-label="Ort suchen" autocomplete="off" maxlength="200">
+            <button type="button" class="btn" id="map-search-btn">Suchen</button>
+        </div>
+        <p id="map-search-msg" class="hint" role="status" hidden></p>
+        <ul id="map-search-results" class="card list map-results" aria-label="Suchergebnisse" hidden></ul>
+        <div id="map-picker-container" class="map"></div>
+        <div class="actions">
+            <button type="button" class="btn btn-primary" id="map-modal-apply" disabled>Übernehmen</button>
+            <button type="button" class="btn" id="map-modal-cancel">Abbrechen</button>
         </div>
     </div>
 </div>
 
 <?php include dirname(__DIR__) . '/layouts/footer.php'; ?>
-
 </body>
 </html>

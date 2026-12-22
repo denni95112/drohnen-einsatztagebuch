@@ -1,0 +1,14 @@
+/* Read-only view: readable from some distance */
+.operation-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.log-toolbar { justify-content: space-between; }
+#eintraegeTabelle td { vertical-align: top; padding: 14px 20px; font-size: 20px; line-height: 1.4; overflow-wrap: anywhere; }
+#eintraegeTabelle td:last-child { white-space: pre-line; }
+#eintraegeTabelle .when { width: 1%; padding-right: 0; font-size: 26px; line-height: 1.1; white-space: nowrap; }
+#eintraegeTabelle .when span { display: block; font-size: 16px; color: var(--muted); }
+
+@media (max-width: 600px) {
+    #eintraegeTabelle td { padding: 13px 15px; font-size: 18px; }
+    #eintraegeTabelle .when { padding-right: 0; font-size: 23px; }
+    .log-toolbar .seg { flex: 1 1 100%; }
+    .log-toolbar .seg button { flex: 1; }
+}
