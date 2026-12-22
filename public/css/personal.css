@@ -1,49 +1,5 @@
-.action-btn {
-    text-decoration: none;
-    color: white;
-    background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
-    padding: 0.5rem 1rem;
-    border-radius: 10px;
-    display: inline-block;
-    margin-right: 0.5rem;
-    width: auto;
-    min-width: 42%;
-    font-weight: 600;
-    transition: all 0.3s ease;
-    box-shadow: 0 4px 12px rgba(6, 182, 212, 0.3);
-}
-
-.action-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(6, 182, 212, 0.4);
-}
-
-.delete-btn {
-    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3);
-}
-
-.delete-btn:hover {
-    box-shadow: 0 6px 20px rgba(239, 68, 68, 0.4);
-}
-
-@media (max-width: 768px) {
-    .action-btn {
-        min-width: 48%;
-        margin-right: 0.25rem;
-        margin-bottom: 0.5rem;
-        padding: 0.625rem 0.875rem;
-        font-size: 0.9rem;
-    }
-}
-
+/* Name and ID left, actions right, below each other on phones */
+.manage-row strong { overflow-wrap: anywhere; }
 @media (max-width: 480px) {
-    .action-btn {
-        width: 100%;
-        min-width: 100%;
-        margin-right: 0;
-        margin-bottom: 0.5rem;
-        display: block;
-        text-align: center;
-    }
+    .manage-row { grid-template-columns: minmax(0, 1fr); }
 }

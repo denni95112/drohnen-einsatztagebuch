@@ -1,0 +1,17 @@
+/* Admin page: sections side by side on wide screens */
+.admin-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 18px; }
+.admin-sections > * { min-width: 0; }
+.admin-part { border-top: 1px solid var(--line); padding-top: 16px; }
+/* Input with its button in one line, below each other when there is no room */
+.admin-line { display: flex; flex-wrap: wrap; gap: 10px; }
+.admin-line input { flex: 1 1 180px; width: auto; }
+.admin-line .btn { min-height: 48px; }
+.logo-preview { justify-self: start; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-s); }
+.logo-preview img { display: block; max-width: 200px; max-height: 110px; object-fit: contain; }
+.note { overflow-wrap: anywhere; }
+.admin-danger { border-color: var(--stop); margin-top: 14px; }
+
+@media (max-width: 600px) {
+    .actions .btn, .admin-line button[type="submit"] { width: 100%; }
+    .admin-line input { flex-basis: 150px; }
+}

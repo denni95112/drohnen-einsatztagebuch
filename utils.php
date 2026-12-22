@@ -24,7 +24,7 @@ function is_absolute_path($path) {
  * When the document root is the public/ folder, SCRIPT_NAME is often /index.php
  * and paths become /css/… (no /public/ prefix).
  *
- * @param string $path Relative path inside public/ (e.g. 'css/styles.css')
+ * @param string $path Relative path inside public/ (e.g. 'css/ui.css')
  * @return string URL path starting with /
  */
 function getPublicAssetUrlPath($path) {
@@ -48,7 +48,7 @@ function getPublicAssetUrlPath($path) {
 /**
  * Get versioned asset URL (for cache busting)
  * 
- * @param string $path Relative path to the asset (e.g., 'css/styles.css')
+ * @param string $path Relative path to the asset (e.g., 'css/ui.css')
  * @return string Path with version query parameter appended
  */
 function getVersionedAsset($path) {

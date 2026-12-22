@@ -612,124 +612,122 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_config'])) {
 
 $missingLibraries = checkLibraries();
 ?>
-
 <!DOCTYPE html>
 <html lang="de">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Setup Einsatztagebuch</title>
+    <title>Einrichtung - Einsatztagebuch</title>
+    <?php include dirname(__DIR__) . '/layouts/head.php'; ?>
     <link rel="stylesheet" href="<?= getVersionedAsset('css/setup.css') ?>">
     <script src="<?= getVersionedAsset('js/setup.js') ?>"></script>
 </head>
 <body>
-    <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
-    <h2>Erstkonfiguration Einsatztagebuch</h2>
+<?php include dirname(__DIR__) . '/layouts/header.php'; ?>
+<main class="solo">
+    <div class="solo-box">
+        <div>
+            <h1>Einsatztagebuch einrichten</h1>
+            <p class="sub">Das machst du einmal. Danach meldest du dich mit dem Passwort an.</p>
+        </div>
 
-    <?php if (!empty($missingLibraries)): ?>
-    <div class="library-section">
-        <h3>Benötigte Bibliotheken</h3>
-        <p>Die folgenden Bibliotheken fehlen und müssen heruntergeladen werden:</p>
-        <form method="post" id="libDownloadForm">
-            <?php foreach ($missingLibraries as $key => $lib): ?>
-            <label>
-                <input type="checkbox" name="lib_<?= $key ?>" value="1" checked>
-                <strong><?= htmlspecialchars($lib['name']) ?></strong>
-                <span>(<?= htmlspecialchars(basename($lib['path'])) ?>)</span>
-            </label>
-            <?php endforeach; ?>
-            <button type="submit" name="download_libs" id="downloadLibsBtn">
-                Bibliotheken herunterladen
-            </button>
-            <div id="downloadStatus"></div>
+        <?php if (isset($_GET['error'])): ?>
+            <p class="error-message" role="alert">Die Bibliotheken konnten nicht installiert werden: <?= htmlspecialchars((string)$_GET['error']) ?></p>
+        <?php endif; ?>
+
+        <?php if (!empty($missingLibraries)): ?>
+        <section class="card pad stack">
+            <h2>Zuerst: Bibliotheken herunterladen</h2>
+            <p class="sub">Die App braucht dompdf für PDF-Protokolle und phpqrcode für QR-Codes. Es fehlt noch:</p>
+            <form method="post" id="libDownloadForm" class="stack">
+                <div>
+                    <?php foreach ($missingLibraries as $key => $lib): ?>
+                    <label class="check">
+                        <input type="checkbox" name="lib_<?= $key ?>" value="1" checked>
+                        <span><?= htmlspecialchars($lib['name']) ?></span>
+                    </label>
+                    <?php endforeach; ?>
+                </div>
+                <button type="submit" name="download_libs" id="downloadLibsBtn" class="btn btn-primary">Bibliotheken herunterladen</button>
+                <div id="downloadStatus" class="stack" role="status" style="display: none;"></div>
+            </form>
+        </section>
+        <?php endif; ?>
+
+        <form method="post" id="configForm" enctype="multipart/form-data" class="setup-form">
+            <section class="card pad stack">
+                <h2>Eure Einheit</h2>
+                <div class="cols">
+                    <div class="field">
+                        <label for="einheit">Einheit</label>
+                        <input type="text" id="einheit" name="einheit" placeholder="z. B. Drohnengruppe" required>
+                    </div>
+                    <div class="field">
+                        <label for="ort">Ort</label>
+                        <input type="text" id="ort" name="ort" placeholder="z. B. Musterstadt" required>
+                    </div>
+                </div>
+                <p class="hint">Beides zusammen steht in der Navigation und bei der Anmeldung.</p>
+                <div class="field">
+                    <label for="logo">Logo (optional)</label>
+                    <input type="file" id="logo" name="logo" accept="image/jpeg,image/jpg,image/png,image/gif,image/svg+xml,image/webp" aria-describedby="logo-hint">
+                    <p class="hint" id="logo-hint">JPEG, PNG, GIF, SVG oder WebP, höchstens <?= htmlspecialchars(ini_get('upload_max_filesize')) ?>B</p>
+                </div>
+            </section>
+
+            <section class="card pad stack">
+                <h2>Passwörter</h2>
+                <div class="field">
+                    <label for="passwort">Anmelde-Passwort</label>
+                    <input type="password" id="passwort" name="passwort" autocomplete="new-password" aria-describedby="passwort-hint" required>
+                    <p class="hint" id="passwort-hint">Ein gemeinsames Passwort für alle, die Einsätze dokumentieren.</p>
+                </div>
+                <div class="field">
+                    <label for="admin_passwort">Admin-Passwort</label>
+                    <input type="password" id="admin_passwort" name="admin_passwort" autocomplete="new-password" aria-describedby="admin-passwort-hint" required>
+                    <p class="hint" id="admin-passwort-hint">Wer sich damit anmeldet, sieht auch Einsatzliste, Personal, Drohnen und die Verwaltung. Nimm ein anderes als oben.</p>
+                </div>
+            </section>
+
+            <section class="card pad stack">
+                <h2>Datenbank</h2>
+                <div class="field">
+                    <label for="database_path_dropdown">Speicherort</label>
+                    <select name="database_path_dropdown" id="database_path_dropdown" aria-describedby="database-path-hint" required>
+                        <?php foreach ($suggestedPaths as $path => $label): ?>
+                            <option value="<?= htmlspecialchars($path) ?>"><?= htmlspecialchars($label) ?></option>
+                        <?php endforeach; ?>
+                        <option value="custom">Eigener Pfad</option>
+                    </select>
+                </div>
+                <div class="field" id="database_path_custom_field">
+                    <label for="database_path_custom">Eigener Pfad</label>
+                    <input type="text" name="database_path_custom" id="database_path_custom" placeholder="<?= $isWindows ? 'C:/data/einsatzbuch.db' : '/var/data/einsatzbuch.db' ?>">
+                </div>
+                <p class="hint" id="database-path-hint">Am sichersten liegt die Datenbank außerhalb des Web-Verzeichnisses. Pfade ohne <?= $isWindows ? 'Laufwerk' : 'führenden Schrägstrich' ?> gelten ab dem Ordner der App. Erkanntes Betriebssystem: <?= $isWindows ? 'Windows' : 'Linux/Unix' ?>.</p>
+            </section>
+
+            <section class="card pad stack">
+                <h2>Verbindung zum Flug- und Dienstbuch (optional)</h2>
+                <p class="sub">Personal, Drohnen und Flugstandorte kommen dann aus dem Flug- und Dienstbuch, Flüge werden dorthin übertragen. Du kannst das auch später in der Verwaltung eintragen.</p>
+                <div class="field">
+                    <label for="setup_dashboard_api_url">Adresse</label>
+                    <input type="url" name="dashboard_api_url" id="setup_dashboard_api_url" placeholder="https://mein-server.de/flug-dienstbuch">
+                </div>
+                <div class="field">
+                    <label for="setup_dashboard_api_token">API-Token</label>
+                    <input type="password" name="dashboard_api_token" id="setup_dashboard_api_token" autocomplete="off" aria-describedby="token-hint">
+                    <p class="hint" id="token-hint">Du erstellst ihn im Flug- und Dienstbuch unter Verwaltung, API-Tokens.</p>
+                </div>
+            </section>
+
+            <?php if (!empty($missingLibraries)): ?>
+            <p class="note note-air">Lade zuerst oben die fehlenden Bibliotheken herunter.</p>
+            <?php endif; ?>
+            <button type="submit" name="submit_config" id="submitConfigBtn" class="btn btn-primary btn-big"<?= !empty($missingLibraries) ? ' disabled' : '' ?>>App einrichten</button>
         </form>
     </div>
-    <?php endif; ?>
-
-    <form method="post" id="configForm" enctype="multipart/form-data">
-        <label>Einheit (z. B. Feuerwehr, Drohnengruppe, etc.):<br>
-            <input type="text" name="einheit" required>
-        </label>
-        <label>Ort:<br>
-            <input type="text" name="ort" required>
-        </label>
-        <label>Passwort für Login:<br>
-            <input type="password" name="passwort" required>
-        </label>
-        <label>Passwort für Admin Login:<br>
-            <input type="password" name="admin_passwort" required>
-        </label>
-        <label>
-            Datenbank-Pfad
-            <span class="tooltip">?
-                <span class="tooltiptext">
-                    <strong>Sicherheitshinweis:</strong> Speichere die Datenbank außerhalb des Web-Verzeichnisses!<br><br>
-                    <strong>Beispiele:</strong><br>
-                    <?php if ($isWindows): ?>
-                    Windows: C:/data/einsatzbuch.db oder ..\\data\\einsatzbuch.db<br>
-                    <?php else: ?>
-                    Linux: /var/data/einsatzbuch.db oder ../data/einsatzbuch.db<br>
-                    <?php endif; ?>
-                    Relativ: einsatzbuch.db (Standard, weniger sicher)<br><br>
-                    Wähle einen empfohlenen Pfad oder verwende "Eigener Pfad" für eine benutzerdefinierte Option.
-                </span>
-            </span>
-        </label>
-        <select name="database_path_dropdown" id="database_path_dropdown" required>
-            <?php foreach ($suggestedPaths as $path => $label): 
-                $pathEscaped = htmlspecialchars($path);
-                $labelEscaped = htmlspecialchars($label); ?>
-                <option value="<?= $pathEscaped ?>"><?= $labelEscaped ?></option>
-            <?php endforeach; ?>
-            <option value="custom">Eigener Pfad...</option>
-        </select>
-        <input type="text" name="database_path_custom" id="database_path_custom" placeholder="Eigener Pfad eingeben...">
-        <small>
-            <?php if ($isWindows): ?>
-                Betriebssystem erkannt: Windows
-            <?php else: ?>
-                Betriebssystem erkannt: Linux/Unix
-            <?php endif; ?>
-        </small>
-        <br>
-        <label>
-            Dashboard-Integration (Flug-Dienstbuch) – optional
-            <span class="tooltip">?
-                <span class="tooltiptext">
-                    Verbindung zum Drohnen-Flug-und-Dienstbuch per API. Wenn konfiguriert, werden Piloten, Drohnen und Flugstandorte von dort geladen und Flüge per API übertragen. API-URL und Token findest du im Flug-Dienstbuch unter Admin → Dashboard-Integration.
-                </span>
-            </span>
-        </label>
-        <br>
-        <label for="setup_dashboard_api_url">API-Basis-URL (Flug-Dienstbuch)</label>
-        <input type="url" name="dashboard_api_url" id="setup_dashboard_api_url" placeholder="z.B. https://mein-server.de/flug-dienstbuch oder leer lassen">
-        <br>
-        <label for="setup_dashboard_api_token">API-Token (optional, kann später in der Administration gesetzt werden)</label>
-        <input type="password" name="dashboard_api_token" id="setup_dashboard_api_token" placeholder="Token aus Flug-Dienstbuch (Admin → API-Tokens)" autocomplete="off">
-        <br>
-        <label>
-            Logo hochladen (optional)
-            <span class="tooltip">?
-                <span class="tooltiptext">
-                    Lade ein Logo hoch, das links neben dem Titel angezeigt wird. Unterstützte Formate: JPG, PNG, GIF, SVG, WebP. Maximale Größe: 5MB.
-                </span>
-            </span>
-        </label>
-        <input type="file" name="logo" accept="image/jpeg,image/jpg,image/png,image/gif,image/svg+xml,image/webp">
-        <small>Optional: Logo wird links neben dem Titel angezeigt</small>
-        <br>
-
-        <button type="submit" name="submit_config" id="submitConfigBtn" <?= !empty($missingLibraries) ? 'disabled' : '' ?>>
-            Konfiguration abschließen
-        </button>
-        <?php if (!empty($missingLibraries)): ?>
-        <small class="error-message">
-            Bitte lade zuerst die fehlenden Bibliotheken herunter.
-        </small>
-        <?php endif; ?>
-    </form>
-
+</main>
 <?php include dirname(__DIR__) . '/layouts/footer.php'; ?>
-
 </body>
 </html>

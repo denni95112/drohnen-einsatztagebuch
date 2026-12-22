@@ -77,159 +77,200 @@ $locations = $dashboardApiManaged ? DashboardApiService::getLocations() : [];
 
 $personal_anwesend_ids = array_column($personal, 'id');
 $anwesendMap = array_flip($personal_anwesend_ids);
+
+// Durations are calculated here, the clock and time zone of the device may be wrong
+$startTimestamp = strtotime((string)$einsatz['startzeit']) ?: time();
+$endTimestamp = $einsatz_abgeschlossen ? strtotime($einsatz['endzeit']) : time();
+$elapsedSeconds = max(0, $endTimestamp - $startTimestamp);
+$elapsedMinutes = intdiv($elapsedSeconds, 60);
+$startDay = date('Y-m-d', $startTimestamp);
+
+$personName = function (array $p): string {
+    return trim(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? '')) ?: (string)($p['name'] ?? '');
+};
+$e = function ($text): string {
+    return htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
+};
 ?>
 <!DOCTYPE html>
 <html lang="de">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Einsatz-Dokumentation</title>
-    <link rel="stylesheet" href="<?= getVersionedAsset('css/styles.css') ?>">
-    <meta name="csrf-token" content="<?php echo htmlspecialchars(getCSRFToken(), ENT_QUOTES, 'UTF-8'); ?>">
+    <title><?= $e(ucfirst($einsatz['einsatzart'])) ?>, Einsatz <?= $e($einsatz['einsatznummer']) ?> - Einsatztagebuch</title>
+    <meta name="csrf-token" content="<?= $e(getCSRFToken()) ?>">
+    <?php include dirname(__DIR__) . '/layouts/head.php'; ?>
+    <link rel="stylesheet" href="<?= getVersionedAsset('css/dokumentation.css') ?>">
 </head>
-<body data-einsatz-id="<?= htmlspecialchars($einsatz_id) ?>" data-dashboard-enabled="<?= $dashboardEnabled ? '1' : '0' ?>" data-asset-base="/public">
+<body data-einsatz-id="<?= $einsatz_id ?>" data-dashboard-enabled="<?= $dashboardEnabled ? '1' : '0' ?>" data-start-day="<?= $startDay ?>">
 <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
-<h2>Einsatz-Dokumentation (#<?= htmlspecialchars($einsatz['einsatznummer']) ?>)</h2>
-
-<?php if (isset($_GET['standort_api'])): ?>
-    <?php if ($_GET['standort_api'] === '1'): ?>
-        <p class="notice-success" role="status">Flugstandort wurde im Flug-Dienstbuch angelegt.</p>
-    <?php else: ?>
-        <p class="notice-warning" role="alert">Flugstandort konnte im Flug-Dienstbuch nicht angelegt werden. Bitte dort manuell prüfen.</p>
-    <?php endif; ?>
-<?php endif; ?>
-
-<?php if (!$einsatz_abgeschlossen): ?>
-
-    <div class="accordion-tabs-container">
-        <button class="accordion">Einsatznummer aktualisieren</button>
-        <?php if (!$dashboardApiManaged): ?>
-        <button class="accordion">Anwesendes Personal aktualisieren</button>
+<main>
+    <?php if (isset($_GET['standort_api'])): ?>
+        <?php if ($_GET['standort_api'] === '1'): ?>
+            <p class="note note-ok" role="status">Der Flugstandort wurde im Flug- und Dienstbuch angelegt.</p>
+        <?php else: ?>
+            <p class="note note-air" role="alert">Der Flugstandort konnte im Flug- und Dienstbuch nicht angelegt werden. Lege ihn dort von Hand an.</p>
         <?php endif; ?>
-    </div>
-    
-    <div class="panel">
-        <form method="post">
-            <?= csrfField() ?>
-            <input type="text" name="einsatznummer" value="<?= htmlspecialchars($einsatz['einsatznummer']) ?>" required>
-            <button type="submit" name="einsatznummer_aktualisieren">Speichern</button>
-        </form>
-    </div>
-
-    <?php if (!$dashboardApiManaged): ?>
-    <div class="panel">
-        <form method="post">
-            <?= csrfField() ?>
-            <?php 
-            foreach($personal_gesamt as $p): ?>
-                <label>
-                    <input type="checkbox" name="personal[]" value="<?= $p['id'] ?>"
-                    <?= isset($anwesendMap[$p['id']]) ? 'checked' : '' ?>>
-                    <?= htmlspecialchars(($p['vorname'] ?? '').' '.($p['nachname'] ?? '')) ?>
-                </label>
-            <?php endforeach; ?>
-            <button type="submit" name="personal_aktualisieren">Personal speichern</button>
-        </form>
-    </div>
     <?php endif; ?>
 
-    <h3>Quick Actions</h3>
-    <?php 
-    $personalForDropdown = $dashboardApiManaged ? $personal_gesamt : $personal;
-    $personalOptionsCopilot = '';
-    $personalOptionsPilot = '';
-    foreach ($personalForDropdown as $p) {
-        $name = htmlspecialchars(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? ''));
-        if (trim($name) === '') {
-            $name = htmlspecialchars($p['name'] ?? '');
+    <header class="operation<?= $einsatz_abgeschlossen ? '' : ' running' ?>">
+        <div>
+            <?php if ($einsatz_abgeschlossen): ?><span class="state">Einsatz abgeschlossen</span><?php endif; ?>
+            <h1><?= $e(implode(', ', array_filter([ucfirst($einsatz['einsatzart']), $einsatz['adresse']]))) ?></h1>
+            <p>Einsatz <?= $e($einsatz['einsatznummer']) ?><?= $einsatz['gruppenfuehrer'] ? ', Gruppenführung ' . $e($einsatz['gruppenfuehrer']) : '' ?></p>
+        </div>
+        <?php if ($einsatz_abgeschlossen): ?>
+            <dl class="times">
+                <div><dt>Beginn</dt><dd class="num"><?= date('d.m.Y, H:i', $startTimestamp) ?></dd></div>
+                <div><dt>Ende</dt><dd class="num"><?= date(date('Y-m-d', $endTimestamp) === $startDay ? 'H:i' : 'd.m.Y, H:i', $endTimestamp) ?></dd></div>
+                <div><dt>Dauer</dt><dd class="num"><?= $formatDauer($einsatz['startzeit'], $einsatz['endzeit']) ?></dd></div>
+            </dl>
+        <?php else: ?>
+            <div class="elapsed">
+                <span class="clock" id="operation-clock" data-elapsed="<?= $elapsedSeconds ?>" role="timer" aria-label="Einsatzdauer"><?= sprintf('%d:%02d:%02d', intdiv($elapsedSeconds, 3600), $elapsedMinutes % 60, $elapsedSeconds % 60) ?></span>
+                <span>seit <?= $startDay === date('Y-m-d') ? '' : date('d.m., ', $startTimestamp) ?><?= date('H:i', $startTimestamp) ?> Uhr</span>
+            </div>
+        <?php endif; ?>
+    </header>
+
+    <?php if (!$einsatz_abgeschlossen):
+        $personalForDropdown = $dashboardApiManaged ? $personal_gesamt : $personal;
+        $personalOptionsCopilot = '';
+        $personalOptionsPilot = '';
+        foreach ($personalForDropdown as $p) {
+            $name = $e($personName($p));
+            $opt = "<option value=\"{$name}\">{$name}</option>";
+            $personalOptionsCopilot .= $opt;
+            // Pilot dropdown: exclude locked pilots when using dashboard API (co-pilot may be locked)
+            if (!$dashboardApiManaged || empty($p['is_locked_license'])) {
+                $personalOptionsPilot .= $opt;
+            }
         }
-        $opt = "<option value=\"{$name}\">{$name}</option>\n            ";
-        $personalOptionsCopilot .= $opt;
-        // Pilot dropdown: exclude locked pilots when using dashboard API (co-pilot may be locked)
-        if (!$dashboardApiManaged || empty($p['is_locked_license'])) {
-            $personalOptionsPilot .= $opt;
-        }
-    }
     ?>
-    <?php foreach ($drohnen as $drohne): ?>
-        <div class="quick-action" id="drohne-<?= $drohne['id'] ?>" data-drohne-id="<?= $drohne['id'] ?>" data-drohne-name="<?= htmlspecialchars($drohne['name']) ?>">
-        <strong><?= htmlspecialchars($drohne['name']) ?></strong><br>
-
-        Pilot:<br>
-        <select class="pilot" onchange="saveQuickData(this)">
-            <?= $personalOptionsPilot ?>
-        </select><br>
-
-        Co-Pilot:<br>
-        <select class="copilot" onchange="saveQuickData(this)">
-            <?= $personalOptionsCopilot ?>
-        </select><br>
-
-        <?php if (!empty($locations)): ?>
-        Flugstandort:<br>
-        <select class="flugstandort" onchange="saveQuickData(this)">
-            <option value="">— auswählen —</option>
-            <?php foreach ($locations as $loc): ?>
-            <option value="<?= (int)($loc['id'] ?? 0) ?>"><?= htmlspecialchars($loc['location_name'] ?? '') ?></option>
-            <?php endforeach; ?>
-        </select><br>
-        <?php endif; ?>
-
-        Akku:<br>
-        <input type="text" class="akku" placeholder="Akku-Nummer" oninput="saveQuickData(this)"><br>
-        <br>   
-        <img src="/public/img/flugzeug_start.png" data-status="gelandet" onclick="toggleFlight(this)">
-        <img src="/public/img/personensuche.png" onclick="insertQuickText(getDrohnentext(this, ' meldet Person gefunden.'))">
-        <img src="/public/img/warnung.png" onclick="insertQuickText(getDrohnentext(this, ' meldet technische Störung.'))">
-
-        <div class="flugdauer">Flugdauer: 00:00</div>
-    </div>
-
-    <?php endforeach; ?>
-
-    <br><br>
-
-    <form id="newEntryForm" method="post" action="<?= htmlspecialchars($_SERVER['REQUEST_URI'] ?? '') ?>">
-        <?= csrfField() ?>
-        <input type="hidden" name="eintrag_speichern" value="1">
-        <textarea name="text" id="textEntry" required placeholder="Neuer Eintrag"></textarea>
-        <button type="submit">Eintrag hinzufügen</button>
-    </form>
-
-    <br><br>
-<?php endif; ?>
-<table id="eintraegeTabelle">
-    <thead>
-        <tr>
-            <th>#</th>
-            <th onclick="sortTable(1)">Zeitpunkt 🔽</th>
-            <th>Text</th>
-        </tr>
-    </thead>
-    <tbody>
-        <?php foreach ($eintraege as $e): ?>
-        <tr>
-            <td><?= htmlspecialchars($e['zeilennummer']) ?></td>
-            <td><?= htmlspecialchars($e['zeitpunkt']) ?></td>
-            <td><?= htmlspecialchars($e['text']) ?></td>
-        </tr>
+    <?php if (!$drohnen): ?>
+        <p class="note note-air"><?= $dashboardApiManaged
+            ? 'Vom Flug- und Dienstbuch kamen keine Drohnen. Prüfe, ob es erreichbar ist und dort Drohnen angelegt sind, und lade die Seite neu. Einträge ins Protokoll sind trotzdem möglich.'
+            : 'Es ist noch keine Drohne angelegt. Als Admin legst du sie im Menü unter „Drohnen“ an.' ?></p>
+    <?php endif; ?>
+    <div class="lanes">
+        <?php foreach ($drohnen as $drohne): $key = 'd' . (int)$drohne['id']; ?>
+        <section class="card pad quick-action" id="drohne-<?= (int)$drohne['id'] ?>" data-drohne-id="<?= (int)$drohne['id'] ?>" data-drohne-name="<?= $e($drohne['name']) ?>">
+            <div class="lane-head">
+                <h2><?= $e($drohne['name']) ?></h2>
+                <span class="state state-ok ground">Am Boden</span>
+                <span class="clock flugdauer" role="timer" aria-label="Flugdauer" hidden>0:00</span>
+            </div>
+            <div class="crew">
+                <div class="field">
+                    <label for="pilot-<?= $key ?>">Pilot</label>
+                    <select class="pilot" id="pilot-<?= $key ?>"><?= $personalOptionsPilot ?></select>
+                </div>
+                <div class="field">
+                    <label for="copilot-<?= $key ?>">Co-Pilot</label>
+                    <select class="copilot" id="copilot-<?= $key ?>"><?= $personalOptionsCopilot ?></select>
+                </div>
+                <div class="field">
+                    <label for="akku-<?= $key ?>">Akku</label>
+                    <input type="text" class="akku" id="akku-<?= $key ?>" placeholder="Nummer" autocomplete="off"<?= $dashboardEnabled ? ' inputmode="numeric" maxlength="3"' : '' ?>>
+                </div>
+                <?php if (!empty($locations)): ?>
+                <div class="field location">
+                    <label for="standort-<?= $key ?>">Flugstandort</label>
+                    <select class="flugstandort" id="standort-<?= $key ?>">
+                        <option value="">Bitte wählen</option>
+                        <?php foreach ($locations as $loc): ?>
+                        <option value="<?= (int)($loc['id'] ?? 0) ?>"><?= $e($loc['location_name'] ?? '') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <?php endif; ?>
+            </div>
+            <button type="button" class="btn btn-big btn-primary flight" data-status="gelandet">Gestartet</button>
+            <div class="reports">
+                <button type="button" class="btn" data-report=" meldet Person gefunden.">Person gefunden</button>
+                <button type="button" class="btn btn-danger" data-report=" meldet technische Störung.">Störung</button>
+            </div>
+            <p class="note note-stop message" role="alert" hidden></p>
+        </section>
         <?php endforeach; ?>
-    </tbody>
-</table>
+    </div>
+    <?php endif; ?>
 
-<?php if (!$einsatz_abgeschlossen): ?>
-    <button type="button" class="abschluss-link" data-action="complete" data-einsatz-id="<?= htmlspecialchars($einsatz_id) ?>">Einsatz abschließen</button>
-    <button type="button" class="abschluss-link" data-action="pdf" data-einsatz-id="<?= htmlspecialchars($einsatz_id) ?>">PDF erstellen</button>
-<?php else: ?>
-    <button type="button" class="abschluss-link" data-action="pdf" data-einsatz-id="<?= htmlspecialchars($einsatz_id) ?>">PDF erneut herunterladen (Einsatz abgeschlossen)</button>
-<?php endif; ?>
+    <section class="card" aria-labelledby="log-title">
+        <?php if (!$einsatz_abgeschlossen): ?>
+        <form id="newEntryForm" class="entry" method="post" action="<?= $e($_SERVER['REQUEST_URI'] ?? '') ?>">
+            <?= csrfField() ?>
+            <input type="hidden" name="eintrag_speichern" value="1">
+            <textarea name="text" id="textEntry" rows="1" required placeholder="Eintrag ins Protokoll" aria-label="Eintrag ins Protokoll" aria-keyshortcuts="Control+Enter"></textarea>
+            <button type="submit" class="btn btn-primary" title="Strg+Enter">Eintragen</button>
+            <p class="note note-stop message" id="entry-message" role="alert" hidden></p>
+        </form>
+        <?php endif; ?>
+        <div class="list-head log-head">
+            <h2 id="log-title">Protokoll</h2>
+            <button type="button" class="btn btn-small" id="log-order">Älteste zuerst</button>
+        </div>
+        <table id="eintraegeTabelle" class="log">
+            <thead class="visually-hidden">
+                <tr><th>Nr.</th><th>Zeitpunkt</th><th>Text</th></tr>
+            </thead>
+            <tbody>
+                <?php foreach ($eintraege as $eintrag): $time = strtotime($eintrag['zeitpunkt']); ?>
+                <tr>
+                    <td class="num"><?= (int)$eintrag['zeilennummer'] ?></td>
+                    <td class="num"><time datetime="<?= date('Y-m-d\TH:i:s', $time) ?>" title="<?= date('d.m.Y, H:i:s', $time) ?>"><?= date(date('Y-m-d', $time) === $startDay ? 'H:i' : 'd.m. H:i', $time) ?></time></td>
+                    <td><?= $e($eintrag['text']) ?></td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+        <p class="empty" id="log-empty"<?= $eintraege ? ' hidden' : '' ?>><?= $einsatz_abgeschlossen ? 'Keine Einträge.' : 'Noch keine Einträge.' ?></p>
+    </section>
 
-<br><br><br><br>
-<a href="/public/index.php?page=index" class="back-btn">Zurück zur Übersicht</a>
+    <details class="card change">
+        <summary><?= $einsatz_abgeschlossen ? 'Einsatznummer ändern' : 'Einsatzdaten ändern' ?></summary>
+        <div class="pad stack">
+            <form method="post" class="number-form">
+                <?= csrfField() ?>
+                <div class="field">
+                    <label for="einsatznummer">Einsatznummer</label>
+                    <input type="text" id="einsatznummer" name="einsatznummer" value="<?= $e($einsatz['einsatznummer']) ?>" required>
+                </div>
+                <button type="submit" class="btn" name="einsatznummer_aktualisieren">Nummer speichern</button>
+            </form>
+            <?php if (!$einsatz_abgeschlossen && !$dashboardApiManaged): ?>
+            <form method="post" class="stack">
+                <?= csrfField() ?>
+                <div class="field" role="group" aria-labelledby="present-label">
+                    <span class="label" id="present-label">Anwesendes Personal</span>
+                    <div class="chips">
+                        <?php foreach ($personal_gesamt as $p): ?>
+                        <label class="chip">
+                            <input type="checkbox" name="personal[]" value="<?= (int)$p['id'] ?>"<?= isset($anwesendMap[$p['id']]) ? ' checked' : '' ?>>
+                            <span><?= $e($personName($p)) ?></span>
+                        </label>
+                        <?php endforeach; ?>
+                    </div>
+                    <p class="hint">Wer hier ausgewählt ist, steht bei den Drohnen als Pilot und Co-Pilot zur Auswahl.</p>
+                </div>
+                <div><button type="submit" class="btn" name="personal_aktualisieren">Personal speichern</button></div>
+            </form>
+            <?php endif; ?>
+        </div>
+    </details>
 
+    <div class="stack">
+        <div class="actions">
+            <button type="button" class="btn" data-action="pdf" data-einsatz-id="<?= $einsatz_id ?>">PDF erstellen</button>
+            <?php if (!$einsatz_abgeschlossen): ?>
+            <button type="button" class="btn btn-danger" data-action="complete" data-einsatz-id="<?= $einsatz_id ?>">Einsatz abschließen</button>
+            <?php endif; ?>
+        </div>
+        <p class="note note-stop message" id="page-message" role="alert" hidden></p>
+    </div>
+    <p class="visually-hidden" id="announcer" role="status"></p>
+</main>
 <?php include dirname(__DIR__) . '/layouts/footer.php'; ?>
-
 <script src="<?= getVersionedAsset('js/dokumentation.js') ?>"></script>
-
 </body>
 </html>

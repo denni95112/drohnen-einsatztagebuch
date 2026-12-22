@@ -43,8 +43,8 @@ if ($showNav) {
  * One entry of the navigation
  * @param array $pages Pages on which the entry is marked as current (first one is the target)
  */
-$navItem = function (array $pages, string $icon, string $label, string $query = '', string $dot = '') use ($currentPage): string {
-    $current = in_array($currentPage, $pages, true) ? ' aria-current="page"' : '';
+$navItem = function (array $pages, string $icon, string $label, string $query = '', string $dot = '', bool $markCurrent = true) use ($currentPage): string {
+    $current = $markCurrent && in_array($currentPage, $pages, true) ? ' aria-current="page"' : '';
     return '<a class="nav-item" href="/public/index.php?page=' . $pages[0] . $query . '"' . $current . '>' . icon($icon)
         . '<span>' . $label . '</span>' . ($dot !== '' ? '<i class="dot" title="' . $dot . '"></i>' : '') . '</a>';
 };
@@ -59,13 +59,15 @@ if (!$showNav): ?>
     <button type="button" class="btn btn-small" data-theme-toggle><span>Dunkle Ansicht</span></button>
 </header>
 <?php else:
+    // An older operation belongs to the list, not to the entry of the latest one
+    $showsOlder = $currentPage === 'dokumentation' && $navLatest && (int)($_GET['einsatz_id'] ?? 0) !== (int)$navLatest['id'];
     $navMain = $navItem(['index'], 'home', 'Start');
     if ($navLatest) {
-        $navMain .= $navItem(['dokumentation'], 'drone', 'Einsatz', '&einsatz_id=' . (int)$navLatest['id'], empty($navLatest['endzeit']) ? 'Einsatz läuft' : '');
+        $navMain .= $navItem(['dokumentation'], 'drone', 'Einsatz', '&einsatz_id=' . (int)$navLatest['id'], empty($navLatest['endzeit']) ? 'Einsatz läuft' : '', !$showsOlder);
     }
     $navMain .= $navItem(['neuer_einsatz'], 'plus', 'Neu');
     if ($navIsAdmin) {
-        $navMain .= $navItem(['einsatzliste'], 'list', 'Einsätze');
+        $navMain .= $navItem($showsOlder ? ['einsatzliste', 'dokumentation'] : ['einsatzliste'], 'list', 'Einsätze');
     }
     $otherApp = trim($config['dashboard_url'] ?? '') ?: trim($config['dashboard_api_url'] ?? '');
     if (!preg_match('#^https?://#i', $otherApp)) {

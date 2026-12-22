@@ -49,125 +49,76 @@ try {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Update Tool - Admin</title>
-    <link rel="stylesheet" href="<?php echo $basePath; ?>css/styles.css?v=<?php echo APP_VERSION; ?>">
+    <title>Update-Tool - Einsatztagebuch</title>
+    <?php include $baseDir . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'layouts' . DIRECTORY_SEPARATOR . 'head.php'; ?>
     <link rel="stylesheet" href="updater.css?v=<?php echo APP_VERSION; ?>">
-    <link rel="manifest" href="<?php echo $basePath; ?>manifest.json">
 </head>
 <body>
     <?php include $baseDir . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'layouts' . DIRECTORY_SEPARATOR . 'header.php'; ?>
     <main>
-        <h1>Update Tool</h1>
-        
-        <!-- Error message container -->
-        <div id="error-message-container" class="error-message" style="display: none;"></div>
-        
-        <!-- Success message container -->
-        <div id="success-message-container" class="success-message" style="display: none;"></div>
-        
+        <div class="page-title">
+            <div>
+                <h1>Update-Tool</h1>
+                <p class="sub">Installiert ist Version <?php echo htmlspecialchars($currentVersion, ENT_QUOTES, 'UTF-8'); ?>.</p>
+            </div>
+            <button type="button" id="check-updates-btn" class="btn">Auf Updates prüfen</button>
+        </div>
+
+        <div id="error-message-container" class="error-message" role="alert" style="display: none;"></div>
+        <div id="success-message-container" class="success-message" role="status" style="display: none;"></div>
+
         <?php if ($requirementsError): ?>
-        <!-- Requirements Warning -->
-        <div class="error-message" style="display: block; margin-bottom: 2rem;">
-            <strong>⚠️ Systemanforderungen:</strong><br>
-            <p style="margin: 0.5rem 0;">Erforderliche PHP-Extension fehlt. Bitte installieren Sie die fehlende Extension, bevor Sie Updates durchführen können.</p>
-            <div style="margin-top: 1rem; padding: 1rem; background: #fff3cd; border-radius: 8px; white-space: pre-wrap; font-family: monospace; font-size: 0.9rem; max-height: 400px; overflow-y: auto;">
-                <?php echo nl2br(htmlspecialchars($requirementsError, ENT_QUOTES, 'UTF-8')); ?>
-            </div>
-        </div>
+            <section class="card pad stack">
+                <h2>Updates sind noch nicht möglich</h2>
+                <p>Eine PHP-Erweiterung fehlt. Installiere sie zuerst und lade diese Seite dann neu.</p>
+                <pre class="requirements" tabindex="0"><?php echo htmlspecialchars($requirementsError, ENT_QUOTES, 'UTF-8'); ?></pre>
+            </section>
         <?php endif; ?>
-        
-        <div class="updater-container">
-            <!-- Current Version Section -->
-            <div class="version-section">
-                <h2>Aktuelle Version</h2>
-                <div class="version-badge current-version">
-                    v<?php echo htmlspecialchars($currentVersion, ENT_QUOTES, 'UTF-8'); ?>
-                </div>
+
+        <section id="update-available-section" class="card pad stack" style="display: none;">
+            <div>
+                <h2>Version <span id="new-version-badge">?</span> ist verfügbar</h2>
+                <p class="sub">Du nutzt Version <?php echo htmlspecialchars($currentVersion, ENT_QUOTES, 'UTF-8'); ?>.</p>
             </div>
-            
-            <!-- Update Check Section -->
-            <div class="update-check-section">
-                <h2>Update prüfen</h2>
-                <button id="check-updates-btn" class="btn-primary">
-                    <span class="btn-text">Auf Updates prüfen</span>
-                    <span class="btn-spinner" style="display: none;">⏳</span>
-                </button>
+            <div id="release-notes" class="release-notes" tabindex="0" role="region" aria-label="Änderungen in dieser Version" style="display: none;"></div>
+            <div class="actions">
+                <button type="button" id="update-now-btn" class="btn btn-primary btn-big">Jetzt aktualisieren</button>
+                <a id="release-url" href="#" target="_blank" rel="noopener noreferrer" class="btn" style="display: none;">Release auf GitHub ansehen</a>
             </div>
-            
-            <!-- Available Update Section -->
-            <div id="update-available-section" class="update-available-section" style="display: none;">
-                <h2>Update verfügbar</h2>
-                <div class="update-info">
-                    <div class="version-comparison">
-                        <span class="version-badge current-version">v<?php echo htmlspecialchars($currentVersion, ENT_QUOTES, 'UTF-8'); ?></span>
-                        <span class="version-arrow">→</span>
-                        <span class="version-badge new-version" id="new-version-badge">v?.?.?</span>
-                    </div>
-                    <div id="release-notes" class="release-notes" style="display: none;"></div>
-                    <a id="release-url" href="#" target="_blank" rel="noopener noreferrer" class="release-link" style="display: none;">
-                        Release auf GitHub ansehen
-                    </a>
-                </div>
-                <div class="update-actions">
-                    <button id="update-now-btn" class="btn-update">
-                        <span class="btn-text">Jetzt aktualisieren</span>
-                        <span class="btn-spinner" style="display: none;">⏳</span>
-                    </button>
-                </div>
+        </section>
+
+        <div id="no-update-section" class="note note-ok" role="status" style="display: none;">Du nutzt die neueste Version.</div>
+
+        <section id="update-progress-section" class="card pad" style="display: none;">
+            <h2>Update läuft</h2>
+            <p class="sub">Lass diese Seite offen, bis das Update fertig ist.</p>
+            <div class="meter"><i id="progress-bar-fill" style="width: 0%;"></i></div>
+            <p id="progress-text" role="status">Vorbereitung</p>
+        </section>
+
+        <section id="update-complete-section" class="card pad stack" style="display: none;">
+            <h2>Update abgeschlossen</h2>
+            <div id="update-results" class="prose"></div>
+            <div class="actions">
+                <button type="button" id="reload-page-btn" class="btn btn-primary">Seite neu laden</button>
             </div>
-            
-            <!-- No Update Section -->
-            <div id="no-update-section" class="no-update-section" style="display: none;">
-                <h2>Kein Update verfügbar</h2>
-                <p>Sie verwenden bereits die neueste Version.</p>
+        </section>
+
+        <section class="card pad">
+            <div class="prose">
+                <h2>Gut zu wissen</h2>
+                <ul>
+                    <li>Vor jedem Update legt die App ein Backup an.</li>
+                    <li>Konfiguration, hochgeladene Dateien und Datenbank bleiben unverändert.</li>
+                    <li>Schlägt das Update fehl, stellt die App den alten Stand wieder her.</li>
+                    <li>Das Update kann einige Minuten dauern.</li>
+                </ul>
             </div>
-            
-            <!-- Update Progress Section -->
-            <div id="update-progress-section" class="update-progress-section" style="display: none;">
-                <h2>Update wird durchgeführt</h2>
-                <div class="progress-container">
-                    <div class="progress-bar">
-                        <div id="progress-bar-fill" class="progress-bar-fill" style="width: 0%;"></div>
-                    </div>
-                    <div id="progress-text" class="progress-text">Vorbereitung...</div>
-                </div>
-                <div id="update-status" class="update-status"></div>
-            </div>
-            
-            <!-- Update Complete Section -->
-            <div id="update-complete-section" class="update-complete-section" style="display: none;">
-                <h2>Update abgeschlossen</h2>
-                <div id="update-results" class="update-results"></div>
-                <div class="update-actions">
-                    <button id="reload-page-btn" class="btn-primary">Seite neu laden</button>
-                </div>
-            </div>
-        </div>
-        
-        <!-- Info Section -->
-        <div class="info-section">
-            <h3>Hinweise</h3>
-            <ul>
-                <li>Vor dem Update wird automatisch ein Backup erstellt</li>
-                <li>Konfigurationsdateien, Uploads und Datenbanken werden geschützt</li>
-                <li>Bei einem Fehler wird automatisch ein Rollback durchgeführt</li>
-                <li>Das Update kann einige Minuten dauern</li>
-            </ul>
-        </div>
-        
-        <!-- Back Button -->
-        <div style="margin-top: 2rem; text-align: center;">
-            <a href="/public/index.php?page=admin" class="btn-primary" style="display: inline-block; text-decoration: none; padding: 0.75rem 1.5rem; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border-radius: 8px; font-weight: 600; transition: all 0.3s ease;">
-                ← Zurück zur Administration
-            </a>
-        </div>
+        </section>
     </main>
-    
+
     <?php include $baseDir . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'layouts' . DIRECTORY_SEPARATOR . 'footer.php'; ?>
-    
-    <?php
-    // basePath already set at top for assets
-    ?>
+
     <script>
         // Make config available to JavaScript
         window.updaterConfig = {
@@ -177,6 +128,6 @@ try {
             basePath: <?php echo json_encode($basePath); ?>
         };
     </script>
-    <script src="updater.js"></script>
+    <script src="updater.js?v=<?php echo urlencode(APP_VERSION); ?>"></script>
 </body>
 </html>
