@@ -73,6 +73,25 @@ class AuthService {
     }
     
     /**
+     * Token for the read-only view of exactly one operation
+     */
+    public static function getReadToken($einsatzId): string {
+        $secret = (string)(self::getConfig()['read_token'] ?? '');
+        if ($secret === '') {
+            return '';
+        }
+        return substr(hash_hmac('sha256', 'einsatz-' . (int)$einsatzId, $secret), 0, 32);
+    }
+    
+    /**
+     * Check the read-only token of an operation
+     */
+    public static function isValidReadToken($einsatzId, $token): bool {
+        $expected = self::getReadToken($einsatzId);
+        return $expected !== '' && is_string($token) && hash_equals($expected, $token);
+    }
+    
+    /**
      * Require authentication
      */
     public static function requireAuth() {

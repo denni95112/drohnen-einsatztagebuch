@@ -5,12 +5,9 @@
 require_once dirname(__DIR__, 2) . '/bootstrap.php';
 
 use App\Models\Einsatz;
+use App\Services\AuthService;
 
 $config = include dirname(__DIR__, 2) . '/config/config.php';
-
-if (!isset($_GET['token']) || $_GET['token'] !== $config['read_token']) {
-    die("Ungültiger Token! Zugriff verweigert.");
-}
 
 if (!isset($_GET['einsatz_id'])) {
     http_response_code(400);
@@ -18,6 +15,12 @@ if (!isset($_GET['einsatz_id'])) {
 }
 
 $einsatz_id = (int)$_GET['einsatz_id'];
+$token = $_GET['token'] ?? null;
+
+if (!AuthService::isValidReadToken($einsatz_id, $token)) {
+    http_response_code(403);
+    die("Ungültiger Token! Zugriff verweigert.");
+}
 
 $einsatzModel = new Einsatz();
 $einsatz = $einsatzModel->find($einsatz_id);
@@ -30,10 +33,11 @@ if (!$einsatz) {
 <html lang="de">
 <head>
     <meta charset="UTF-8">
+    <meta name="referrer" content="no-referrer">
     <title>Einsatz-Dokumentation Lesemodus</title>
     <link rel="stylesheet" href="<?= getVersionedAsset('css/styles.css') ?>">
 </head>
-<body data-einsatz-id="<?= htmlspecialchars($einsatz_id) ?>">
+<body data-einsatz-id="<?= htmlspecialchars($einsatz_id) ?>" data-read-token="<?= htmlspecialchars($token) ?>">
 <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
 <h2>Einsatz-Dokumentation (Lese-Modus) (#<?= htmlspecialchars($einsatz['einsatznummer']) ?>)</h2>
 
