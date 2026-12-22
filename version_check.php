@@ -42,18 +42,6 @@ function checkForNewVersion($currentVersion, $config) {
     
     $response = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $curlError = curl_error($ch);
-    $curlErrno = curl_errno($ch);
-    
-    // If SSL verification failed, retry without verification (less secure but works)
-    if ($response === false && ($curlErrno === CURLE_SSL_CACERT || $curlErrno === CURLE_SSL_PEER_CERTIFICATE || 
-        strpos($curlError, 'SSL') !== false || strpos($curlError, 'certificate') !== false)) {
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlError = curl_error($ch);
-    }
     
     curl_close($ch);
     
