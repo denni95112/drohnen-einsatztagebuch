@@ -1,6 +1,7 @@
 <?php
 namespace App\Models;
 
+use App\Utils\Validator;
 use PDO;
 
 /**
@@ -21,7 +22,14 @@ class Einsatz extends BaseModel {
                 LEFT JOIN personal p2 ON e.dokumentierende_id = p2.id
                 ORDER BY e.id DESC";
         $stmt = $this->db->query($sql);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return array_map([$this, 'decodeTexts'], $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+    
+    private function decodeTexts(array $einsatz): array {
+        foreach (['einsatznummer', 'adresse', 'einsatzart'] as $field) {
+            $einsatz[$field] = Validator::decodeStoredText($einsatz[$field]);
+        }
+        return $einsatz;
     }
     
     /**
@@ -36,7 +44,8 @@ class Einsatz extends BaseModel {
                 LEFT JOIN personal p2 ON e.dokumentierende_id = p2.id
                 WHERE e.id = ?");
         $stmt->execute([$id]);
-        return $stmt->fetch(PDO::FETCH_ASSOC);
+        $einsatz = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $einsatz ? $this->decodeTexts($einsatz) : false;
     }
     
     /**

@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - <?php echo $config['navigation_title'] ?></title>
+    <title>Login - <?php echo htmlspecialchars($config['navigation_title'] ?? '') ?></title>
     <link rel="stylesheet" href="<?= getVersionedAsset('css/login.css') ?>">
 </head>
 <body>
@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <img src="<?= htmlspecialchars($logoUrl) ?>" alt="Logo" class="login-logo">
         <?php endif; ?>
         <h1>Login</h1>
-        <h3><?php echo $config['navigation_title'] ?></h3>
+        <h3><?php echo htmlspecialchars($config['navigation_title'] ?? '') ?></h3>
         <form method="post" action="/public/index.php?page=login" class="login-form">
             <div class="form-group">
                 <input type="password" id="password" name="password" placeholder="Passwort eingeben" required>
