@@ -12,6 +12,7 @@ use App\Models\Personal;
 use App\Models\Drohne;
 
 AuthService::requireAuth();
+requireCSRFToken();
 
 $config = include dirname(__DIR__, 2) . '/config/config.php';
 $dashboardApiManaged = DashboardApiService::isApiEnabled();
@@ -109,6 +110,7 @@ $anwesendMap = array_flip($personal_anwesend_ids);
     
     <div class="panel">
         <form method="post">
+            <?= csrfField() ?>
             <input type="text" name="einsatznummer" value="<?= htmlspecialchars($einsatz['einsatznummer']) ?>" required>
             <button type="submit" name="einsatznummer_aktualisieren">Speichern</button>
         </form>
@@ -117,6 +119,7 @@ $anwesendMap = array_flip($personal_anwesend_ids);
     <?php if (!$dashboardApiManaged): ?>
     <div class="panel">
         <form method="post">
+            <?= csrfField() ?>
             <?php 
             foreach($personal_gesamt as $p): ?>
                 <label>
@@ -187,6 +190,7 @@ $anwesendMap = array_flip($personal_anwesend_ids);
     <br><br>
 
     <form id="newEntryForm" method="post" action="<?= htmlspecialchars($_SERVER['REQUEST_URI'] ?? '') ?>">
+        <?= csrfField() ?>
         <input type="hidden" name="eintrag_speichern" value="1">
         <textarea name="text" id="textEntry" required placeholder="Neuer Eintrag"></textarea>
         <button type="submit">Eintrag hinzufügen</button>

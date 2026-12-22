@@ -9,6 +9,7 @@ use App\Services\DashboardApiService;
 use App\Models\Drohne;
 
 AuthService::requireAdminAuth();
+requireCSRFToken();
 
 $drohnenModel = new Drohne();
 $dashboardApiManaged = DashboardApiService::isApiEnabled();
@@ -21,8 +22,8 @@ if ($dashboardApiManaged) {
         header("Location: /public/index.php?page=drohnen");
         exit;
     }
-    if (isset($_GET['delete'])) {
-        $drohnenModel->delete($_GET['delete']);
+    if (isset($_POST['delete'])) {
+        $drohnenModel->delete((int)$_POST['delete']);
         header("Location: /public/index.php?page=drohnen");
         exit;
     }
@@ -51,6 +52,7 @@ if ($dashboardApiManaged) {
 
     <?php if (!$dashboardApiManaged): ?>
     <form method="post" action="/public/index.php?page=drohnen" style="background: transparent; padding: 0; box-shadow: none; margin-bottom: 0;">
+        <?= csrfField() ?>
         <div class="form-group">
             <input type="text" name="name" placeholder="Name der Drohne" required>
             <button type="submit" name="add" class="btn-add">Hinzufügen</button>
@@ -75,11 +77,10 @@ if ($dashboardApiManaged) {
                 <td><?= htmlspecialchars($drohne['name']) ?></td>
                 <?php if (!$dashboardApiManaged): ?>
                 <td>
-                    <a href="/public/index.php?page=drohnen&delete=<?= $drohne['id'] ?>"
-                       onclick="return confirm('Drohne wirklich löschen?')"
-                       class="btn-delete">
-                        Löschen
-                    </a>
+                    <form method="post" action="/public/index.php?page=drohnen" class="inline-form" onsubmit="return confirm('Drohne wirklich löschen?')">
+                        <?= csrfField() ?>
+                        <button type="submit" name="delete" value="<?= (int)$drohne['id'] ?>" class="btn-delete">Löschen</button>
+                    </form>
                 </td>
                 <?php endif; ?>
             </tr>
