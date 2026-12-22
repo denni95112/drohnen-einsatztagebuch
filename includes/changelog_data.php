@@ -23,6 +23,7 @@ $changelog = [
             'Meldung, wenn ein Flug nicht ins Flug-Dienstbuch eingetragen werden konnte',
             'Anführungszeichen im Protokoll und im Namen der Einheit',
             'Lange Wartezeiten ohne Internetverbindung',
+            'Fehler 500 bei der Anmeldung, wenn vorher ein Entwicklungsstand installiert war',
         ],
         'new_features' => [
             'Neues Design für beide Apps: gleiche Navigation, helle und dunkle Ansicht, große Schaltflächen, gut am Handy bedienbar',
