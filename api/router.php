@@ -116,11 +116,6 @@ if ($resource === 'qr') {
     exit;
 }
 
-// Special handling for install_notification
-if ($resource === 'install_notification') {
-    require_once dirname(__DIR__) . '/api/v1/install_notification.php';
-    exit;
-}
 $resourceId = $parts[1] ?? null;
 $action = $parts[2] ?? null;
 

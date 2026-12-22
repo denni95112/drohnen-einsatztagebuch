@@ -23,7 +23,6 @@ RewriteRule ^ajax_read_only\.php$ /api/v1/einsatz/dokumentation [R=301,L]
 RewriteRule ^insert_flight\.php$ /api/v1/flights [R=301,L]
 RewriteRule ^einsatz_abschluss\.php$ /api/v1/einsatz/pdf [R=301,L]
 RewriteRule ^qr_generate\.php$ /api/v1/qr [R=301,L]
-RewriteRule ^install_notification_api\.php$ /api/v1/install_notification [R=301,L]
 
 # Redirect logout to API
 RewriteRule ^logout\.php$ /api/v1/auth/logout [R=301,L]
