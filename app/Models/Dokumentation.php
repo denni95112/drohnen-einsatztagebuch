@@ -26,8 +26,8 @@ class Dokumentation extends BaseModel {
     /**
      * Add documentation entry
      */
-    public function addEntry($einsatzId, $text) {
-        $zeitpunkt = date('Y-m-d H:i:s');
+    public function addEntry($einsatzId, $text, ?string $zeitpunkt = null) {
+        $zeitpunkt = $zeitpunkt ?? date('Y-m-d H:i:s');
         // One statement, so that simultaneous entries cannot get the same line number
         $stmt = $this->db->prepare("INSERT INTO {$this->table} (einsatz_id, zeilennummer, zeitpunkt, text)
             SELECT ?, COALESCE(MAX(zeilennummer), 0) + 1, ?, ? FROM {$this->table} WHERE einsatz_id = ?");

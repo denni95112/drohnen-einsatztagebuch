@@ -392,6 +392,82 @@
         });
     }
 
+    // ---- UAV-BOS: mission and flight heights ----
+    const uavBos = document.getElementById('uavbos');
+    if (uavBos) {
+        const select = document.getElementById('uavbos-mission');
+        const saveButton = document.getElementById('uavbos-save');
+        const state = document.getElementById('uavbos-state');
+        const message = document.getElementById('uavbos-message');
+        const mission = () => document.body.dataset.uavbosMission;
+        let polling = false;
+
+        const showHeights = heights => cards.forEach(card => {
+            const height = heights[card.dataset.uavbosDevice];
+            const label = field(card, 'height');
+            label.hidden = height === undefined;
+            if (height !== undefined) label.textContent = `${Number(height).toLocaleString('de-DE')} m`;
+        });
+
+        const pollHeights = async () => {
+            if (!mission() || polling) return;
+            polling = true;
+            try {
+                // The server asks UAV-BOS once per drone
+                const result = await request(`/api/v1/uavbos/${einsatzId}/heights`, {}, 55);
+                showHeights(result.heights || {});
+                if (result.entries.length) await loadLog();
+                state.textContent = 'Höhen zuletzt abgefragt um ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+                showMessage(message, '');
+            } catch (error) {
+                state.textContent = 'Höhen werden zurzeit nicht abgefragt';
+                showHeights({});
+                showMessage(message, error.message);
+            }
+            polling = false;
+        };
+
+        // Loaded on demand, so that a slow service does not delay the page
+        let loaded = false;
+        uavBos.addEventListener('toggle', async () => {
+            if (!uavBos.open || loaded) return;
+            loaded = true;
+            try {
+                const missions = await request('/api/v1/uavbos/missions', undefined, 40);
+                select.replaceChildren(new Option('Keine Mission', ''), ...missions.map(item =>
+                    new Option(`${item.label} (${item.started_at}${item.active ? ', läuft' : ''})`, item.id)));
+                if (mission() && !missions.some(item => item.id === mission())) {
+                    select.add(new Option('Ausgewählte Mission (nicht mehr verfügbar)', mission()));
+                }
+                select.value = mission();
+                select.disabled = saveButton.disabled = false;
+                showMessage(message, '');
+            } catch (error) {
+                loaded = false;
+                select.replaceChildren(new Option('Nicht geladen', ''));
+                showMessage(message, `Die Missionen konnten nicht geladen werden. ${error.message} Klappe den Bereich zu und wieder auf, um es noch einmal zu versuchen.`);
+            }
+        });
+
+        saveButton.addEventListener('click', async () => {
+            saveButton.disabled = true;
+            try {
+                const result = await request(`/api/v1/uavbos/${einsatzId}/mission`, { mission_id: select.value }, 40);
+                document.body.dataset.uavbosMission = result.mission_id || '';
+                state.textContent = result.mission_id ? 'ausgewählt' : 'keine ausgewählt';
+                showMessage(message, '');
+                if (!result.mission_id) showHeights({});
+                pollHeights();
+            } catch (error) {
+                showMessage(message, `Die Mission wurde nicht gespeichert. ${error.message}`);
+            }
+            saveButton.disabled = false;
+        });
+
+        pollHeights();
+        setInterval(pollHeights, 60000);
+    }
+
     // ---- PDF and completion ----
     const pageMessage = document.getElementById('page-message');
 

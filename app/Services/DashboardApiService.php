@@ -73,6 +73,10 @@ class DashboardApiService {
         foreach (self::getPilots() as $p) {
             $activeDashboardIds[(int) ($p['dashboard_id'] ?? $p['id'])] = true;
         }
+        if ($activeDashboardIds === []) {
+            // Flug-Dienstbuch not reachable: an operation must still be possible
+            return $personalModel->getAllOrdered();
+        }
         return array_values(array_filter(
             $personalModel->getAllOrdered(),
             static function (array $row) use ($activeDashboardIds): bool {

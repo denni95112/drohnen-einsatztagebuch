@@ -1,0 +1,192 @@
+<?php
+namespace App\Controllers;
+
+use App\Middleware\AuthMiddleware;
+use App\Models\Dokumentation;
+use App\Models\Einsatz;
+use App\Services\UavBosApiService;
+use App\Utils\Database;
+use PDO;
+
+/**
+ * Endpoints for the optional UAV-BOS integration.
+ */
+class UavBosController extends BaseController {
+    private function requireEnabled(): void {
+        AuthMiddleware::handle();
+        if (!UavBosApiService::isEnabled()) {
+            $this->error('UAV-BOS-Integration ist nicht aktiviert.', 'NOT_FOUND', 404);
+        }
+        // Release the session lock. Otherwise a slow answer blocks all other requests of this user.
+        session_write_close();
+    }
+
+    private function serviceError(\RuntimeException $e): void {
+        error_log('UAV-BOS: ' . $e->getMessage());
+        $this->error('UAV-BOS antwortet nicht wie erwartet: ' . $e->getMessage(), 'UAVBOS_ERROR', 502);
+    }
+
+    public function missions(): void {
+        $this->requireEnabled();
+        if ($this->getMethod() !== 'GET') {
+            $this->error('Method not allowed', 'METHOD_NOT_ALLOWED', 405);
+        }
+        try {
+            $missions = UavBosApiService::getMissions();
+        } catch (\RuntimeException $e) {
+            $this->serviceError($e);
+        }
+        $this->success(array_map(static function (array $mission): array {
+            return [
+                'id' => (string) ($mission['id'] ?? ''),
+                'label' => trim((string) ($mission['keyword'] ?? '')) ?: 'Unbenannte Mission',
+                'started_at' => UavBosApiService::toLocalTime($mission['started_at'] ?? null),
+                'active' => in_array($mission['status'] ?? null, ['active', 'paused'], true)
+            ];
+        }, $missions));
+    }
+
+    public function linkMission($einsatzId): void {
+        $this->requireEnabled();
+        if ($this->getMethod() !== 'POST') {
+            $this->error('Method not allowed', 'METHOD_NOT_ALLOWED', 405);
+        }
+
+        $einsatz = (new Einsatz())->find((int) $einsatzId);
+        if (!$einsatz) {
+            $this->error('Einsatz nicht gefunden.', 'NOT_FOUND', 404);
+        }
+        if (!empty($einsatz['endzeit'])) {
+            $this->error('Einem abgeschlossenen Einsatz kann keine Mission zugeordnet werden.', 'EINSATZ_COMPLETED', 409);
+        }
+
+        $data = $this->getRequestData();
+        $missionId = trim((string) ($data['mission_id'] ?? ''));
+        if ($missionId !== '' && !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $missionId)) {
+            $this->error('Ungültige UAV-BOS-Missions-ID.', 'VALIDATION_ERROR', 422);
+        }
+        try {
+            $exists = $missionId === '' || UavBosApiService::getMission($missionId) !== null;
+        } catch (\RuntimeException $e) {
+            $this->serviceError($e);
+        }
+        if (!$exists) {
+            $this->error('Die Mission wurde in UAV-BOS nicht gefunden oder ist nicht freigegeben.', 'MISSION_NOT_FOUND', 404);
+        }
+
+        $einsatzModel = new Einsatz();
+        $einsatzModel->update((int) $einsatzId, ['uavbos_mission_id' => $missionId !== '' ? $missionId : null]);
+        $this->deleteHeightState((int) $einsatzId);
+        $this->success(['mission_id' => $missionId !== '' ? $missionId : null], 'UAV-BOS-Mission gespeichert.');
+    }
+
+    public function pollHeights($einsatzId): void {
+        $this->requireEnabled();
+        if ($this->getMethod() !== 'POST') {
+            $this->error('Method not allowed', 'METHOD_NOT_ALLOWED', 405);
+        }
+
+        $einsatz = (new Einsatz())->find((int) $einsatzId);
+        if (!$einsatz) {
+            $this->error('Einsatz nicht gefunden.', 'NOT_FOUND', 404);
+        }
+        if (!empty($einsatz['endzeit']) || empty($einsatz['uavbos_mission_id'])) {
+            $this->success(['entries' => []]);
+        }
+
+        // First ask the external service, which can take long. The database is locked only afterwards.
+        $samples = [];
+        try {
+            foreach (UavBosApiService::getMissionDrones($einsatz['uavbos_mission_id']) as $missionDevice) {
+                $deviceId = (string) ($missionDevice['device']['id'] ?? '');
+                $sample = $deviceId !== '' ? UavBosApiService::getLatestTelemetry($deviceId) : null;
+                if (is_numeric($sample['altitude']['height_m'] ?? null)) {
+                    $samples[$deviceId] = [
+                        'name' => trim((string) ($missionDevice['name'] ?? $missionDevice['device']['name'] ?? 'Drohne')),
+                        'height' => (float) $sample['altitude']['height_m'],
+                        'recorded_at' => (string) ($sample['recorded_at'] ?? '')
+                    ];
+                }
+            }
+        } catch (\RuntimeException $e) {
+            $this->serviceError($e);
+        }
+
+        $newEntries = [];
+        $heights = [];
+        $db = Database::getInstance()->getConnection();
+        // Several devices may show this operation. IMMEDIATE lets only one of them log a change.
+        $db->exec('BEGIN IMMEDIATE');
+        try {
+            // Completed or linked to another mission while waiting for the answers?
+            $current = (new Einsatz())->find((int) $einsatzId);
+            if (!$current || !empty($current['endzeit']) || $current['uavbos_mission_id'] !== $einsatz['uavbos_mission_id']) {
+                $samples = [];
+            }
+            foreach ($samples as $deviceId => $sample) {
+                $deviceId = (string) $deviceId;
+                $state = $this->getHeightState((int) $einsatzId, $deviceId);
+                if (!$this->isFreshSample($sample['recorded_at'])) {
+                    continue;
+                }
+                $heights[$deviceId] = round($sample['height'], 1);
+                if ($state !== null && (abs($sample['height'] - (float) $state['last_height_m']) < 1.0
+                    || strtotime($sample['recorded_at']) <= strtotime($state['last_recorded_at']))) {
+                    continue;
+                }
+                $newEntries[] = (new Dokumentation())->addEntry(
+                    (int) $einsatzId,
+                    $sample['name'] . ': Flughöhe ' . number_format($sample['height'], 1, ',', '') . ' m',
+                    $this->formatRecordedAt($sample['recorded_at'])
+                );
+                $this->saveHeightState((int) $einsatzId, $deviceId, $sample['height'], $sample['recorded_at']);
+            }
+            $db->exec('COMMIT');
+        } catch (\Throwable $e) {
+            $db->exec('ROLLBACK');
+            throw $e;
+        }
+
+        $this->success(['entries' => $newEntries, 'heights' => $heights]);
+    }
+
+    private function deleteHeightState(int $einsatzId): void {
+        $stmt = Database::getInstance()->getConnection()->prepare('DELETE FROM uavbos_height_state WHERE einsatz_id = ?');
+        $stmt->execute([$einsatzId]);
+    }
+
+    private function getHeightState(int $einsatzId, string $deviceId): ?array {
+        $stmt = Database::getInstance()->getConnection()->prepare(
+            'SELECT last_height_m, last_recorded_at FROM uavbos_height_state WHERE einsatz_id = ? AND device_id = ?'
+        );
+        $stmt->execute([$einsatzId, $deviceId]);
+        $state = $stmt->fetch(PDO::FETCH_ASSOC);
+        return is_array($state) ? $state : null;
+    }
+
+    private function saveHeightState(int $einsatzId, string $deviceId, float $height, string $recordedAt): void {
+        $stmt = Database::getInstance()->getConnection()->prepare(
+            'INSERT OR REPLACE INTO uavbos_height_state (einsatz_id, device_id, last_height_m, last_recorded_at)
+             VALUES (?, ?, ?, ?)'
+        );
+        $stmt->execute([$einsatzId, $deviceId, $height, $recordedAt]);
+    }
+
+    private function isFreshSample(string $recordedAt): bool {
+        try {
+            return time() - (new \DateTimeImmutable($recordedAt))->getTimestamp() <= 120;
+        } catch (\Exception $e) {
+            return false;
+        }
+    }
+
+    private function formatRecordedAt(string $recordedAt): string {
+        try {
+            return (new \DateTimeImmutable($recordedAt))
+                ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+                ->format('Y-m-d H:i:s');
+        } catch (\Exception $e) {
+            return date('Y-m-d H:i:s');
+        }
+    }
+}

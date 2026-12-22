@@ -26,6 +26,7 @@ $changelog = [
             'Fehler 500 bei der Anmeldung, wenn vorher ein Entwicklungsstand installiert war',
         ],
         'new_features' => [
+            'UAV-BOS-Anbindung (optional): Mission einem Einsatz zuordnen, Flughöhen automatisch protokollieren, Drohnen, Flugbücher und Flugroute im PDF',
             'Neues Design für beide Apps: gleiche Navigation, helle und dunkle Ansicht, große Schaltflächen, gut am Handy bedienbar',
         ]
     ],
