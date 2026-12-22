@@ -25,6 +25,7 @@ $changelog = [
             'Lange Wartezeiten ohne Internetverbindung',
         ],
         'new_features' => [
+            'Neues Design für beide Apps: gleiche Navigation, helle und dunkle Ansicht, große Schaltflächen, gut am Handy bedienbar',
         ]
     ],
     [
