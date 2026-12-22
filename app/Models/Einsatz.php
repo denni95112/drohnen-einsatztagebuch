@@ -106,8 +106,8 @@ class Einsatz extends BaseModel {
             $stmt->execute([$id]);
             $zeilennummer = (int)$stmt->fetchColumn() + 1;
             
-            $stmt = $this->db->prepare("INSERT INTO einsatz_dokumentation (einsatz_id, zeilennummer, zeitpunkt, text) VALUES (?, ?, datetime('now', 'localtime'), ?)");
-            $stmt->execute([$id, $zeilennummer, 'Ende der Dokumentation']);
+            $stmt = $this->db->prepare("INSERT INTO einsatz_dokumentation (einsatz_id, zeilennummer, zeitpunkt, text) VALUES (?, ?, ?, ?)");
+            $stmt->execute([$id, $zeilennummer, date('Y-m-d H:i:s'), 'Ende der Dokumentation']);
         }
         
         // Set end time
@@ -116,8 +116,8 @@ class Einsatz extends BaseModel {
         $currentEnd = $stmt->fetchColumn();
         
         if (!$currentEnd) {
-            $stmt = $this->db->prepare("UPDATE einsatz SET endzeit = datetime('now', 'localtime') WHERE id = ?");
-            $stmt->execute([$id]);
+            $stmt = $this->db->prepare("UPDATE einsatz SET endzeit = ? WHERE id = ?");
+            $stmt->execute([date('Y-m-d H:i:s'), $id]);
         }
         
         return true;
