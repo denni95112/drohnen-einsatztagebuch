@@ -22,6 +22,15 @@ if (!isset($_GET['einsatz_id'])) {
 }
 $einsatz_id = (int)$_GET['einsatz_id'];
 
+// A completed operation can no longer be changed, except for its number
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['einsatznummer_aktualisieren'])) {
+    $aktuellerEinsatz = (new Einsatz())->find($einsatz_id);
+    if (!$aktuellerEinsatz || !empty($aktuellerEinsatz['endzeit'])) {
+        http_response_code(409);
+        die("Einsatz nicht gefunden oder bereits abgeschlossen. Es wurde nichts geändert.");
+    }
+}
+
 // Handle form submissions via API
 if (isset($_POST['einsatznummer_aktualisieren'])) {
     $einsatznummer = trim($_POST['einsatznummer'] ?? '');

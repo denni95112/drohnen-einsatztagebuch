@@ -119,6 +119,11 @@ class EinsatzController extends BaseController {
         
         $data = $this->getRequestData();
         
+        // Only the operation number may still change after completion
+        if (!empty($einsatz['endzeit']) && (isset($data['adresse']) || isset($data['personal']))) {
+            $this->error('Der Einsatz ist abgeschlossen.', 'OPERATION_COMPLETED', 409);
+        }
+        
         $updateData = [];
         if (isset($data['einsatznummer'])) {
             $updateData['einsatznummer'] = Validator::sanitizeString($data['einsatznummer']);

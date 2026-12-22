@@ -194,14 +194,18 @@ function toggleFlight(img) {
                 }
             })
             .then(result => {
-                if (result.error) {
+                if (!result.success) {
                     console.error('Flight insert error:', result.error);
+                    alert('Der Flug wurde NICHT ins Flug-Dienstbuch eingetragen: ' +
+                        (result.error?.message || 'Ungültige Server-Antwort.') +
+                        '\nBitte dort manuell nachtragen.');
                 } else {
                     console.log('Flight inserted:', result.message || result);
                 }
             })
             .catch(error => {
                 console.error('Error inserting flight:', error);
+                alert('Der Flug wurde NICHT ins Flug-Dienstbuch eingetragen (Netzwerkfehler).\nBitte dort manuell nachtragen.');
             });
         }
     }
@@ -264,7 +268,7 @@ function ajaxQuickInsert(text) {
         }
     })
     .catch(error => {
-        alert('Netzwerkfehler beim Speichern des Eintrags.');
+        alert('Eintrag nicht gespeichert: ' + (error.message || 'Netzwerkfehler.'));
         console.error('Error:', error);
     });
 }
