@@ -19,7 +19,8 @@ use App\Controllers\{
     DokumentationController,
     PersonalController,
     DrohnenController,
-    FlightsController
+    FlightsController,
+    UavBosController
 };
 
 use App\Middleware\CSRFMiddleware;
@@ -98,6 +99,14 @@ $routes = [
         'controller' => FlightsController::class,
         'routes' => [
             '' => 'create'
+        ]
+    ],
+    'uavbos' => [
+        'controller' => UavBosController::class,
+        'routes' => [
+            'missions' => 'missions',
+            '{id}/mission' => 'linkMission',
+            '{id}/heights' => 'pollHeights'
         ]
     ]
 ];

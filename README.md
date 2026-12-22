@@ -14,6 +14,7 @@ Ein webbasiertes Einsatztagebuch für Drohneneinsätze mit Dokumentation, PDF-Ex
 - 📄 **PDF-Export** – Einsatzberichte als PDF
 - 📱 **QR-Code & Lese-Modus** – Token-basierter Zugriff ohne Login
 - 🔗 **Dashboard-Integration** – Optional Anbindung an Drohnen-Flug-und-Dienstbuch
+- 🛰️ **UAV-BOS** – Optional: Mission zuordnen, Flughöhen protokollieren, Flugroute und Flugbücher im PDF
 - 📍 **GPS** – Adresse per GPS ermitteln
 - 🔐 **Authentifizierung** – Passwort + Admin-Rechte
 - 🔄 **Auto-Updater** – Update-System mit Backup und Rollback
@@ -59,6 +60,12 @@ Ein webbasiertes Einsatztagebuch für Drohneneinsätze mit Dokumentation, PDF-Ex
    ```
 
 4. Anwendung im Browser aufrufen (z.B. `http://ihre-domain/public/index.php`) – bei fehlender Konfiguration erscheint das Setup. Die [Einrichtung](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Einrichtung) durchführen (Einheit, Ort, Passwörter, Datenbankpfad, optional Dashboard-Integration). Fehlende Bibliotheken (dompdf, phpqrcode) können im Setup heruntergeladen werden.
+
+---
+
+### Optionale UAV-BOS-Anbindung
+
+Einrichten unter „Verwaltung“ → „Verbindung zu UAV-BOS“. Benötigte Rechte des API-Keys: `missions:read`, `missions:export`, `devices:read`, `telemetry:read`, `flightbooks:read`. Im laufenden Einsatz lässt sich dann eine Mission auswählen. Solange die Seite offen ist, werden die Flughöhen jede Minute abgefragt und Änderungen ab 1 m protokolliert. Mit einem LocationIQ-Key enthält das PDF zusätzlich eine Karte der Flugroute; die Route wird dafür an LocationIQ übertragen.
 
 ---
 
@@ -115,6 +122,9 @@ IIS: Diese Ordner unter „Anforderungsfilterung“ → „Ausgeblendete Segment
 | `GET/POST/PUT/DELETE /api/v1/personal` | Personal-Verwaltung |
 | `GET/POST/PUT/DELETE /api/v1/drohnen` | Drohnen-Verwaltung |
 | `POST /api/v1/flights` | Flugdaten (Dashboard-Integration) |
+| `GET /api/v1/uavbos/missions` | UAV-BOS-Missionen (nur mit aktiver Verbindung) |
+| `POST /api/v1/uavbos/{einsatzId}/mission` | Mission einem Einsatz zuordnen |
+| `POST /api/v1/uavbos/{einsatzId}/heights` | Flughöhen abfragen und protokollieren |
 | `GET /api/v1/qr?data=...` | QR-Code generieren |
 
 Alle API-Requests erfordern Authentifizierung (außer Lese-Modus) und CSRF-Token. JSON-Responses: `{ "success", "data", "message" }`.

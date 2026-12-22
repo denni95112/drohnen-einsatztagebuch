@@ -29,6 +29,10 @@
 .reports { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .reports .btn { padding: 0 8px; }
 
+.lane-head .height { margin-left: auto; font-size: 20px; }
+.lane-head .height[hidden] + .ground { margin-left: auto; }
+.change summary .sub { font-weight: 400; }
+
 /* Log */
 .entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .entry textarea { min-height: 48px; max-height: 40vh; }
@@ -51,6 +55,7 @@
 .change .pad { border-top: 1px solid var(--line); gap: 22px; }
 .number-form { display: grid; grid-template-columns: minmax(0, 260px) auto; justify-content: start; align-items: end; gap: 10px; }
 .number-form .btn { min-height: 48px; }
+#uavbos .number-form { grid-template-columns: minmax(0, 480px) auto; }
 
 /* Two narrow cards side by side or a phone: full names need the width */
 @media (max-width: 1100px) {

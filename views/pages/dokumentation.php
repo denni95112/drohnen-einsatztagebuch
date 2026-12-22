@@ -6,6 +6,7 @@ require_once dirname(__DIR__, 2) . '/bootstrap.php';
 
 use App\Services\AuthService;
 use App\Services\DashboardApiService;
+use App\Services\UavBosApiService;
 use App\Models\Einsatz;
 use App\Models\Dokumentation;
 use App\Models\Personal;
@@ -16,6 +17,7 @@ requireCSRFToken();
 
 $config = include dirname(__DIR__, 2) . '/config/config.php';
 $dashboardApiManaged = DashboardApiService::isApiEnabled();
+$uavBosEnabled = UavBosApiService::isEnabled();
 $dashboardEnabled = $dashboardApiManaged || !empty($config['path_to_dashboard_db']);
 
 if (!isset($_GET['einsatz_id'])) {
@@ -63,15 +65,24 @@ $drohnen = $dashboardApiManaged ? DashboardApiService::getDrones() : $drohnenMod
 $dokumentationModel = new Dokumentation();
 $eintraege = $dokumentationModel->getByEinsatzId($einsatz_id, 'DESC');
 
+// Selectable: active persons, plus those already assigned (they may have been deactivated since)
+$personalModel = new Personal();
+$personal_gesamt = $einsatz_abgeschlossen ? [] : array_values(
+    array_column($personal, null, 'id') + array_column(DashboardApiService::getSelectablePersonal($personalModel), null, 'id')
+);
+usort($personal_gesamt, function ($a, $b) {
+    return strcmp((string)$a['vorname'], (string)$b['vorname']) ?: strcmp((string)$a['nachname'], (string)$b['nachname']);
+});
+
 if (isset($_POST['personal_aktualisieren'])) {
-    $personalIds = $_POST['personal'] ?? [];
+    $personalIds = array_values(array_intersect(
+        array_map('intval', (array)($_POST['personal'] ?? [])),
+        array_map('intval', array_column($personal_gesamt, 'id'))
+    ));
     $einsatzModel->updatePersonnel($einsatz_id, $personalIds);
     header("Location: /public/index.php?page=dokumentation&einsatz_id=" . $einsatz_id);
     exit;
 }
-
-$personalModel = new Personal();
-$personal_gesamt = $dashboardApiManaged ? DashboardApiService::getPilots() : $personalModel->getAllOrdered();
 
 $locations = $dashboardApiManaged ? DashboardApiService::getLocations() : [];
 
@@ -102,7 +113,7 @@ $e = function ($text): string {
     <?php include dirname(__DIR__) . '/layouts/head.php'; ?>
     <link rel="stylesheet" href="<?= getVersionedAsset('css/dokumentation.css') ?>">
 </head>
-<body data-einsatz-id="<?= $einsatz_id ?>" data-dashboard-enabled="<?= $dashboardEnabled ? '1' : '0' ?>" data-start-day="<?= $startDay ?>">
+<body data-einsatz-id="<?= $einsatz_id ?>" data-dashboard-enabled="<?= $dashboardEnabled ? '1' : '0' ?>" data-start-day="<?= $startDay ?>" data-uavbos-mission="<?= $uavBosEnabled && !$einsatz_abgeschlossen ? $e($einsatz['uavbos_mission_id'] ?? '') : '' ?>">
 <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
 <main>
     <?php if (isset($_GET['standort_api'])): ?>
@@ -134,15 +145,20 @@ $e = function ($text): string {
     </header>
 
     <?php if (!$einsatz_abgeschlossen):
-        $personalForDropdown = $dashboardApiManaged ? $personal_gesamt : $personal;
+        $lockedPilots = [];
+        foreach ($dashboardApiManaged ? DashboardApiService::getPilots() : [] as $apiPilot) {
+            if (!empty($apiPilot['is_locked_license'])) {
+                $lockedPilots[(int)$apiPilot['dashboard_id']] = true;
+            }
+        }
         $personalOptionsCopilot = '';
         $personalOptionsPilot = '';
-        foreach ($personalForDropdown as $p) {
+        foreach ($personal as $p) {
             $name = $e($personName($p));
             $opt = "<option value=\"{$name}\">{$name}</option>";
             $personalOptionsCopilot .= $opt;
-            // Pilot dropdown: exclude locked pilots when using dashboard API (co-pilot may be locked)
-            if (!$dashboardApiManaged || empty($p['is_locked_license'])) {
+            // A co-pilot may fly along without a valid license
+            if (!isset($lockedPilots[(int)($p['dashboard_id'] ?? 0)])) {
                 $personalOptionsPilot .= $opt;
             }
         }
@@ -154,9 +170,10 @@ $e = function ($text): string {
     <?php endif; ?>
     <div class="lanes">
         <?php foreach ($drohnen as $drohne): $key = 'd' . (int)$drohne['id']; ?>
-        <section class="card pad quick-action" id="drohne-<?= (int)$drohne['id'] ?>" data-drohne-id="<?= (int)$drohne['id'] ?>" data-drohne-name="<?= $e($drohne['name']) ?>">
+        <section class="card pad quick-action" id="drohne-<?= (int)$drohne['id'] ?>" data-drohne-id="<?= (int)$drohne['id'] ?>" data-drohne-name="<?= $e($drohne['name']) ?>" data-uavbos-device="<?= $e($drohne['uavbos_device_id'] ?? '') ?>">
             <div class="lane-head">
                 <h2><?= $e($drohne['name']) ?></h2>
+                <span class="num height" title="Flughöhe aus UAV-BOS" hidden></span>
                 <span class="state state-ok ground">Am Boden</span>
                 <span class="clock flugdauer" role="timer" aria-label="Flugdauer" hidden>0:00</span>
             </div>
@@ -227,6 +244,23 @@ $e = function ($text): string {
         <p class="empty" id="log-empty"<?= $eintraege ? ' hidden' : '' ?>><?= $einsatz_abgeschlossen ? 'Keine Einträge.' : 'Noch keine Einträge.' ?></p>
     </section>
 
+    <?php if ($uavBosEnabled && !$einsatz_abgeschlossen): ?>
+    <details class="card change" id="uavbos">
+        <summary>UAV-BOS-Mission <span class="sub" id="uavbos-state"><?= empty($einsatz['uavbos_mission_id']) ? 'keine ausgewählt' : 'ausgewählt' ?></span></summary>
+        <div class="pad stack">
+            <div class="number-form">
+                <div class="field">
+                    <label for="uavbos-mission">Mission</label>
+                    <select id="uavbos-mission" disabled><option value="">Missionen werden geladen…</option></select>
+                </div>
+                <button type="button" class="btn" id="uavbos-save" disabled>Mission speichern</button>
+            </div>
+            <p class="hint">Solange diese Seite offen ist, werden die Flughöhen der Mission jede Minute abgefragt und Änderungen ab 1 m ins Protokoll eingetragen. Das PDF enthält zusätzlich Drohnen, Flugbücher und Flugroute der Mission.</p>
+            <p class="note note-stop message" id="uavbos-message" role="alert" hidden></p>
+        </div>
+    </details>
+    <?php endif; ?>
+
     <details class="card change">
         <summary><?= $einsatz_abgeschlossen ? 'Einsatznummer ändern' : 'Einsatzdaten ändern' ?></summary>
         <div class="pad stack">
@@ -238,7 +272,7 @@ $e = function ($text): string {
                 </div>
                 <button type="submit" class="btn" name="einsatznummer_aktualisieren">Nummer speichern</button>
             </form>
-            <?php if (!$einsatz_abgeschlossen && !$dashboardApiManaged): ?>
+            <?php if (!$einsatz_abgeschlossen): ?>
             <form method="post" class="stack">
                 <?= csrfField() ?>
                 <div class="field" role="group" aria-labelledby="present-label">

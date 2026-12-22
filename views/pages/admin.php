@@ -4,7 +4,10 @@
  */
 require_once dirname(__DIR__, 2) . '/bootstrap.php';
 
+use App\Models\Drohne;
 use App\Services\AuthService;
+use App\Services\DashboardApiService;
+use App\Services\UavBosApiService;
 use App\Utils\Database;
 use App\Utils\HttpTransport;
 
@@ -66,6 +69,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax']) && $_POST['aj
         echo json_encode(['success' => false, 'error' => 'Serverfehler: ' . $e->getMessage()]);
         exit;
     }
+}
+
+// AJAX: Test UAV-BOS with the values in the form, also before the connection is switched on
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'test_uavbos_api') {
+    header('Content-Type: application/json; charset=utf-8');
+    $token = trim((string)($_POST['uavbos_api_token'] ?? '')) ?: (string)($config['uav_bos']['api_token'] ?? '');
+    echo json_encode(UavBosApiService::testConnection((string)($_POST['uavbos_api_url'] ?? ''), $token), JSON_UNESCAPED_UNICODE);
+    exit;
 }
 
 $db = Database::getInstance()->getConnection();
@@ -390,6 +401,7 @@ if (isset($_POST['delete_all_einsaetze'])) {
     try {
         $db->exec("DELETE FROM einsatz_dokumentation");
         $db->exec("DELETE FROM einsatz_personal");
+        $db->exec("DELETE FROM uavbos_height_state");
         $db->exec("DELETE FROM einsatz");
         $db->commit();
         header("Location: /public/index.php?page=admin&success=einsaetze_geloescht");
@@ -495,6 +507,36 @@ if (isset($_POST['save_dashboard_api'])) {
     }
 }
 
+if (isset($_POST['save_uavbos_api'])) {
+    require_once dirname(__DIR__, 2) . '/utils.php';
+    $configToWrite = (array)include $configPath;
+    $uavBos = is_array($configToWrite['uav_bos'] ?? null) ? $configToWrite['uav_bos'] : [];
+    $uavBos['enabled'] = isset($_POST['uavbos_enabled']);
+    $uavBos['api_url'] = UavBosApiService::normalizeBaseUrl((string)($_POST['uavbos_api_url'] ?? ''));
+    if (trim((string)($_POST['uavbos_api_token'] ?? '')) !== '') {
+        $uavBos['api_token'] = trim($_POST['uavbos_api_token']);
+    }
+    $configToWrite['uav_bos'] = $uavBos;
+    if (trim((string)($_POST['locationiq_api_key'] ?? '')) !== '') {
+        $configToWrite['locationiq'] = ['api_key' => trim($_POST['locationiq_api_key'])];
+    }
+    if (writeConfig($configToWrite)) {
+        header("Location: /public/index.php?page=admin&success=uavbos_gespeichert");
+        exit;
+    }
+}
+
+if (isset($_POST['save_uavbos_drone_mappings'])) {
+    foreach ((array)($_POST['uavbos_drone_map'] ?? []) as $droneId => $deviceId) {
+        $deviceId = is_string($deviceId) ? trim($deviceId) : '';
+        if ($deviceId === '' || preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $deviceId)) {
+            (new Drohne())->saveUavBosDeviceMapping((int)$droneId, $deviceId !== '' ? $deviceId : null);
+        }
+    }
+    header("Location: /public/index.php?page=admin&success=uavbos_drohnen_gespeichert");
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['logo']) && $_FILES['logo']['error'] === UPLOAD_ERR_OK) {
     $extension = getLogoExtension($_FILES['logo']);
     
@@ -558,6 +600,14 @@ $dashboardApiUrl = (string)($config['dashboard_api_url'] ?? '');
 $dashboardApiTokenSet = !empty($config['dashboard_api_token']);
 $dashboardApiConnected = $dashboardApiUrl !== '' && $dashboardApiTokenSet;
 $adminUrl = '/public/index.php?page=admin';
+
+$uavBosConfig = is_array($config['uav_bos'] ?? null) ? $config['uav_bos'] : [];
+$uavBosUrl = (string)($uavBosConfig['api_url'] ?? '');
+$uavBosUrl = $uavBosUrl === 'URL' ? '' : UavBosApiService::normalizeBaseUrl($uavBosUrl); // 'URL', 'TOKEN': placeholders of the example config
+$uavBosTokenSet = !in_array($uavBosConfig['api_token'] ?? '', ['', 'TOKEN'], true);
+$uavBosSwitchedOn = ($uavBosConfig['enabled'] ?? false) === true;
+$locationIqSet = !in_array($config['locationiq']['api_key'] ?? '', ['', 'YOUR_LOCATIONIQ_API_KEY'], true);
+$localDrones = (new Drohne())->getAllOrdered();
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -595,6 +645,8 @@ $adminUrl = '/public/index.php?page=admin';
             "db_neu_erstellt" => "Die Datenbank wurde neu angelegt.",
             "einheit_geaendert" => "Der Name der Einheit wurde geändert.",
             "passwort_geaendert" => "Das Admin-Passwort wurde geändert.",
+            "uavbos_gespeichert" => "Die Verbindung zu UAV-BOS wurde gespeichert.",
+            "uavbos_drohnen_gespeichert" => "Die Zuordnung der Drohnen wurde gespeichert.",
             "logo_geaendert" => "Das Logo wurde hochgeladen.",
             "logo_geloescht" => "Das Logo wurde gelöscht.",
             "libs_reinstalled" => "Die Bibliotheken wurden neu installiert.",
@@ -693,6 +745,75 @@ $adminUrl = '/public/index.php?page=admin';
         </form>
     </section>
 
+    <!-- UAV-BOS -->
+    <section class="card pad stack" id="uavbos">
+        <h2>Verbindung zu UAV-BOS</h2>
+        <p class="sub">Ordnet einem Einsatz eine Mission zu, trägt Flughöhen ins Protokoll ein und ergänzt das PDF um Drohnen, Flugbücher und Flugroute.</p>
+        <form method="post" action="<?= $adminUrl ?>" id="uavbos-api-form" class="stack">
+            <?= csrfField() ?>
+            <label class="check">
+                <input type="checkbox" name="uavbos_enabled" value="1"<?= $uavBosSwitchedOn ? ' checked' : '' ?>>
+                Verbindung verwenden
+            </label>
+            <div class="field">
+                <label for="uavbos_api_url">Adresse</label>
+                <input type="url" id="uavbos_api_url" name="uavbos_api_url" value="<?= htmlspecialchars($uavBosUrl) ?>" placeholder="https://customer-api.beta.uav-bos.de">
+            </div>
+            <div class="field">
+                <label for="uavbos_api_token">API-Key</label>
+                <input type="password" id="uavbos_api_token" name="uavbos_api_token" autocomplete="off" aria-describedby="uavbos-token-hint">
+                <p class="hint" id="uavbos-token-hint"><?= $uavBosTokenSet ? 'Gespeichert. Leer lassen, um ihn zu behalten.' : 'Nötige Rechte: missions:read, missions:export, devices:read, telemetry:read, flightbooks:read.' ?></p>
+            </div>
+            <div class="field">
+                <label for="locationiq_api_key">LocationIQ-Key für die Karte im PDF (optional)</label>
+                <input type="password" id="locationiq_api_key" name="locationiq_api_key" autocomplete="off" aria-describedby="locationiq-hint">
+                <p class="hint" id="locationiq-hint"><?= $locationIqSet ? 'Gespeichert. Leer lassen, um ihn zu behalten.' : 'Ohne Key enthält das PDF keine Karte. Mit Key wird die Flugroute an LocationIQ übertragen.' ?></p>
+            </div>
+            <div class="actions">
+                <button type="submit" name="save_uavbos_api" class="btn">Verbindung speichern</button>
+                <button type="button" id="uavbos-api-test-btn" class="btn">Verbindung testen</button>
+            </div>
+            <div id="uavbos-api-status" class="note" role="status" style="display: none;"></div>
+        </form>
+        <?php if (UavBosApiService::isEnabled() && !DashboardApiService::isApiEnabled() && $localDrones):
+            $uavBosDrones = [];
+            $uavBosDroneError = null;
+            try {
+                $uavBosDrones = UavBosApiService::getDrones();
+            } catch (\Throwable $e) {
+                $uavBosDroneError = $e->getMessage();
+            }
+        ?>
+        <h3>Drohnen zuordnen</h3>
+        <?php if ($uavBosDroneError !== null): ?>
+            <p class="note note-stop">Die Drohnen konnten nicht aus UAV-BOS geladen werden: <?= htmlspecialchars($uavBosDroneError) ?></p>
+        <?php else: ?>
+        <p class="hint">Zugeordnete Drohnen zeigen im laufenden Einsatz ihre Flughöhe an.</p>
+        <form method="post" action="<?= $adminUrl ?>" class="stack">
+            <?= csrfField() ?>
+            <?php foreach ($localDrones as $drone): $known = false; ?>
+            <div class="field">
+                <label for="uavbos-drone-<?= (int)$drone['id'] ?>"><?= htmlspecialchars($drone['name']) ?></label>
+                <select id="uavbos-drone-<?= (int)$drone['id'] ?>" name="uavbos_drone_map[<?= (int)$drone['id'] ?>]">
+                    <option value="">Nicht zugeordnet</option>
+                    <?php foreach ($uavBosDrones as $device):
+                        $selected = !empty($device['id']) && $device['id'] === $drone['uavbos_device_id'];
+                        $known = $known || $selected;
+                        $label = trim((string)($device['display_name'] ?? $device['name'] ?? '')) ?: 'Unbenannte Drohne';
+                    ?>
+                    <option value="<?= htmlspecialchars((string)($device['id'] ?? '')) ?>"<?= $selected ? ' selected' : '' ?>><?= htmlspecialchars($label . (empty($device['serial_number']) ? '' : ', ' . $device['serial_number'])) ?></option>
+                    <?php endforeach; ?>
+                    <?php if (!$known && !empty($drone['uavbos_device_id'])): ?>
+                    <option value="<?= htmlspecialchars($drone['uavbos_device_id']) ?>" selected>Zugeordnet, aber zurzeit nicht in UAV-BOS</option>
+                    <?php endif; ?>
+                </select>
+            </div>
+            <?php endforeach; ?>
+            <div><button type="submit" name="save_uavbos_drone_mappings" class="btn">Zuordnung speichern</button></div>
+        </form>
+        <?php endif; endif; ?>
+    </section>
+
     <!-- Logo -->
     <section class="card pad stack">
         <h2>Logo</h2>
@@ -789,47 +910,50 @@ document.addEventListener('DOMContentLoaded', function() {
         tokenToggle.setAttribute('aria-label', show ? 'Token verbergen' : 'Token anzeigen');
     });
 
-    // Test the connection with the values in the form, without saving them
-    const testBtn = document.getElementById('dashboard-api-test-btn');
-    const apiForm = document.getElementById('dashboard-api-form');
-    const apiStatus = document.getElementById('dashboard-api-status');
+    // Test a connection with the values in the form, without saving them
+    function setUpConnectionTest(name, fields) {
+        const button = document.getElementById(name + '-api-test-btn');
+        const form = document.getElementById(name + '-api-form');
+        const status = document.getElementById(name + '-api-status');
 
-    function showApiStatus(text, state) {
-        apiStatus.style.display = 'block';
-        apiStatus.className = 'note' + (state ? ' note-' + state : '');
-        apiStatus.textContent = text;
+        function showStatus(text, state) {
+            status.style.display = 'block';
+            status.className = 'note' + (state ? ' note-' + state : '');
+            status.textContent = text;
+        }
+
+        button.addEventListener('click', function() {
+            button.disabled = true;
+            showStatus('Prüfe Verbindung…');
+            const formData = new FormData();
+            formData.append('ajax', `test_${name}_api`);
+            formData.append('csrf_token', form.querySelector('[name=csrf_token]').value);
+            fields.forEach(id => formData.append(id, document.getElementById(id).value.trim()));
+            fetch('/public/index.php?page=admin', {
+                method: 'POST',
+                body: formData,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(r => r.text().then(text => {
+                try {
+                    return JSON.parse(text);
+                } catch (e) {
+                    throw new Error(text ? text.replace(/<[^>]+>/g, ' ').trim().slice(0, 300) : 'HTTP ' + r.status);
+                }
+            }))
+            .then(data => {
+                if (data.success) {
+                    showStatus(data.message || 'Verbindung erfolgreich.', 'ok');
+                } else {
+                    showStatus(data.error || 'Der Server hat keinen Grund genannt. Prüfe Adresse und Schlüssel.', 'stop');
+                }
+            })
+            .catch(error => showStatus('Der Test hat nicht geklappt: ' + error.message, 'stop'))
+            .finally(() => { button.disabled = false; });
+        });
     }
-
-    testBtn.addEventListener('click', function() {
-        testBtn.disabled = true;
-        showApiStatus('Prüfe Verbindung…');
-        const formData = new FormData();
-        formData.append('ajax', 'test_dashboard_api');
-        formData.append('csrf_token', apiForm.querySelector('[name=csrf_token]').value);
-        formData.append('dashboard_api_url', document.getElementById('dashboard_api_url').value.trim());
-        formData.append('dashboard_api_token', tokenInput.value.trim());
-        fetch('/public/index.php?page=admin', {
-            method: 'POST',
-            body: formData,
-            headers: { 'X-Requested-With': 'XMLHttpRequest' }
-        })
-        .then(r => r.text().then(text => {
-            try {
-                return JSON.parse(text);
-            } catch (e) {
-                throw new Error(text ? text.replace(/<[^>]+>/g, ' ').trim().slice(0, 300) : 'HTTP ' + r.status);
-            }
-        }))
-        .then(data => {
-            if (data.success) {
-                showApiStatus(data.message || 'Verbindung erfolgreich.', 'ok');
-            } else {
-                showApiStatus(data.error || 'Der Server hat keinen Grund genannt. Prüfe Adresse und Token.', 'stop');
-            }
-        })
-        .catch(error => showApiStatus('Der Test hat nicht geklappt: ' + error.message, 'stop'))
-        .finally(() => { testBtn.disabled = false; });
-    });
+    setUpConnectionTest('dashboard', ['dashboard_api_url', 'dashboard_api_token']);
+    setUpConnectionTest('uavbos', ['uavbos_api_url', 'uavbos_api_token']);
 
     // Reinstall libraries
     const libForm = document.getElementById('libReinstallForm');
