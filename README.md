@@ -86,6 +86,18 @@ Die ausführliche Bedienungsanleitung mit allen Funktionen findet sich im **[Wik
 - Rate Limiting für API und Anmeldung
 - HTTP-Sicherheitsheader (X-Content-Type-Options, X-Frame-Options, etc.)
 - Input-Validierung und XSS-Schutz
+- Gesperrte Ordner und Dateien (Datenbank, Konfiguration, Logs, Backups) über `.htaccess`
+
+**Wichtig:** Die `.htaccess` wirkt nur unter Apache mit `AllowOverride All`. Prüfen: `http://ihre-domain/einsatzbuch.db` darf keinen Download starten. Am sichersten liegt die Datenbank außerhalb des Webverzeichnisses.
+
+Nginx (vor dem PHP-`location`-Block einfügen):
+
+```nginx
+location ~ ^/(\.git|app|backups|cache|config|includes|lib|logs|views)(/|$) { deny all; }
+location ~* \.(sqlite3?|db|log|tmp)$ { deny all; }
+```
+
+IIS: Diese Ordner unter „Anforderungsfilterung“ → „Ausgeblendete Segmente“ eintragen, die Endungen unter „Dateinamenerweiterungen“ verweigern.
 
 ---
 
