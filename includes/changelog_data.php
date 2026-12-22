@@ -30,6 +30,23 @@ $changelog = [
         ]
     ],
     [
+        'version' => '1.1.4',
+        'date' => '2026-05-29',
+        'changes' => [
+            'Dokumentation: Quick Actions, Einsatz-Nr. und Personal in einem Akkordeon; Quick Actions standardmäßig geöffnet',
+            'Dokumentation: Einsatznummer auch nach Abschluss des Einsatzes bearbeitbar (Tab „Einsatz-Nr.“)',
+            'Dokumentation: Quick-Action-Karten für Drohnen nebeneinander mit horizontalem Scrollen',
+            'Personal-Auswahl (Dokumentation und Neuer Einsatz): zweispaltige Checkbox-Liste mit kompakterem Abstand',
+            'Flug-Dienstbuch-API: deaktivierte Piloten werden nicht mehr in Auswahllisten angezeigt (Personal-Tab, Neuer Einsatz, Quick Actions)',
+        ],
+        'bugfixes' => [
+            'Dokumentation: Tab „Personal“ fehlte bei aktivierter Dashboard-API – wieder verfügbar',
+            'Dokumentation: Anwesendes Personal wurde bei API-Betrieb aus der lokalen Datenbank statt aus aktiven Flug-Dienstbuch-Piloten geladen',
+        ],
+        'new_features' => [
+        ]
+    ],
+    [
         'version' => '1.1.3',
         'date' => '2026-04-01',
         'changes' => [

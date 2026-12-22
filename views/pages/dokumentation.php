@@ -63,15 +63,24 @@ $drohnen = $dashboardApiManaged ? DashboardApiService::getDrones() : $drohnenMod
 $dokumentationModel = new Dokumentation();
 $eintraege = $dokumentationModel->getByEinsatzId($einsatz_id, 'DESC');
 
+// Selectable: active persons, plus those already assigned (they may have been deactivated since)
+$personalModel = new Personal();
+$personal_gesamt = $einsatz_abgeschlossen ? [] : array_values(
+    array_column($personal, null, 'id') + array_column(DashboardApiService::getSelectablePersonal($personalModel), null, 'id')
+);
+usort($personal_gesamt, function ($a, $b) {
+    return strcmp((string)$a['vorname'], (string)$b['vorname']) ?: strcmp((string)$a['nachname'], (string)$b['nachname']);
+});
+
 if (isset($_POST['personal_aktualisieren'])) {
-    $personalIds = $_POST['personal'] ?? [];
+    $personalIds = array_values(array_intersect(
+        array_map('intval', (array)($_POST['personal'] ?? [])),
+        array_map('intval', array_column($personal_gesamt, 'id'))
+    ));
     $einsatzModel->updatePersonnel($einsatz_id, $personalIds);
     header("Location: /public/index.php?page=dokumentation&einsatz_id=" . $einsatz_id);
     exit;
 }
-
-$personalModel = new Personal();
-$personal_gesamt = $dashboardApiManaged ? DashboardApiService::getPilots() : $personalModel->getAllOrdered();
 
 $locations = $dashboardApiManaged ? DashboardApiService::getLocations() : [];
 
@@ -134,15 +143,20 @@ $e = function ($text): string {
     </header>
 
     <?php if (!$einsatz_abgeschlossen):
-        $personalForDropdown = $dashboardApiManaged ? $personal_gesamt : $personal;
+        $lockedPilots = [];
+        foreach ($dashboardApiManaged ? DashboardApiService::getPilots() : [] as $apiPilot) {
+            if (!empty($apiPilot['is_locked_license'])) {
+                $lockedPilots[(int)$apiPilot['dashboard_id']] = true;
+            }
+        }
         $personalOptionsCopilot = '';
         $personalOptionsPilot = '';
-        foreach ($personalForDropdown as $p) {
+        foreach ($personal as $p) {
             $name = $e($personName($p));
             $opt = "<option value=\"{$name}\">{$name}</option>";
             $personalOptionsCopilot .= $opt;
-            // Pilot dropdown: exclude locked pilots when using dashboard API (co-pilot may be locked)
-            if (!$dashboardApiManaged || empty($p['is_locked_license'])) {
+            // A co-pilot may fly along without a valid license
+            if (!isset($lockedPilots[(int)($p['dashboard_id'] ?? 0)])) {
                 $personalOptionsPilot .= $opt;
             }
         }
@@ -238,7 +252,7 @@ $e = function ($text): string {
                 </div>
                 <button type="submit" class="btn" name="einsatznummer_aktualisieren">Nummer speichern</button>
             </form>
-            <?php if (!$einsatz_abgeschlossen && !$dashboardApiManaged): ?>
+            <?php if (!$einsatz_abgeschlossen): ?>
             <form method="post" class="stack">
                 <?= csrfField() ?>
                 <div class="field" role="group" aria-labelledby="present-label">

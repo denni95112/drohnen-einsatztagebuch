@@ -94,10 +94,10 @@ if (isset($_POST['einsatz_starten'])) {
 }
 
 $personalModel = new Personal();
-if ($dashboardApiManaged) {
-    DashboardApiService::syncPilotsToLocalPersonal($personalModel);
-}
-$personal = $personalModel->getAllOrdered();
+$personal = DashboardApiService::getSelectablePersonal($personalModel);
+usort($personal, function ($a, $b) {
+    return strcmp((string)$a['vorname'], (string)$b['vorname']) ?: strcmp((string)$a['nachname'], (string)$b['nachname']);
+});
 $einsatzarten = ["Personensuche", "Brandeinsatz", "Erkundung", "Öl auf Gewässer", "Ölspur", "sonst. TH", "Übung"];
 ?>
 <!DOCTYPE html>

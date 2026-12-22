@@ -25,12 +25,21 @@ class DashboardApiService {
      * Returns array of items with keys: id, vorname, nachname, dashboard_id (compatible with Personal list)
      */
     public static function getPilots(): array {
+        // One page needs the list several times. Do not ask (and wait) again.
+        static $cached = null;
+        if ($cached !== null) {
+            return $cached;
+        }
+        $cached = [];
         $response = self::makeApiRequest('/api/pilots.php?action=list', 'GET');
         if (!$response['success'] || empty($response['data']['pilots'])) {
             return [];
         }
         $list = [];
         foreach ($response['data']['pilots'] as $p) {
+            if (!empty($p['disabled']) && (int) $p['disabled'] === 1) {
+                continue;
+            }
             $name = trim($p['name'] ?? '');
             $parts = explode(' ', $name, 2);
             $vorname = trim($parts[0] ?? '');
@@ -47,7 +56,30 @@ class DashboardApiService {
             $c = strcmp($a['nachname'], $b['nachname']);
             return $c !== 0 ? $c : strcmp($a['vorname'], $b['vorname']);
         });
-        return $list;
+        return $cached = $list;
+    }
+
+    /**
+     * Personnel selectable in forms (neuer Einsatz, Dokumentation Personal tab).
+     * With API: only pilots active in Flug-Dienstbuch (deactivated/disabled excluded).
+     * Without API: all local personal rows.
+     */
+    public static function getSelectablePersonal(Personal $personalModel): array {
+        if (!self::isApiEnabled()) {
+            return $personalModel->getAllOrdered();
+        }
+        self::syncPilotsToLocalPersonal($personalModel);
+        $activeDashboardIds = [];
+        foreach (self::getPilots() as $p) {
+            $activeDashboardIds[(int) ($p['dashboard_id'] ?? $p['id'])] = true;
+        }
+        return array_values(array_filter(
+            $personalModel->getAllOrdered(),
+            static function (array $row) use ($activeDashboardIds): bool {
+                $dashboardId = (int) ($row['dashboard_id'] ?? 0);
+                return $dashboardId > 0 && isset($activeDashboardIds[$dashboardId]);
+            }
+        ));
     }
 
     /**
