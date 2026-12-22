@@ -10,6 +10,10 @@ use App\Utils\HttpTransport;
 
 AuthService::requireAdminAuth();
 
+// Saving writes back the whole config, so never start from an outdated cached version
+if (function_exists('opcache_invalidate')) {
+    @opcache_invalidate(dirname(__DIR__, 2) . '/config/config.php', true);
+}
 $config = include dirname(__DIR__, 2) . '/config/config.php';
 
 // AJAX: Test Dashboard API (before DB — avoids 500 if SQLite fails; test does not need DB)

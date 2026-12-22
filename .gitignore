@@ -4,6 +4,7 @@ wiki/
 
 # Konfigurationsdateien mit sensiblen Daten
 config/config.php
+config/*.tmp.php
 
 # Datenbankdateien
 *.db
