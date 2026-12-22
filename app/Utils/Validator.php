@@ -60,10 +60,17 @@ class Validator {
     }
     
     /**
-     * Sanitize string
+     * Clean up a string for storage. Escape it for HTML on output, not here.
      */
     public static function sanitizeString($string) {
-        return htmlspecialchars(trim($string), ENT_QUOTES, 'UTF-8');
+        return trim((string)$string);
+    }
+    
+    /**
+     * Older versions stored some texts HTML-escaped. Returns the plain text.
+     */
+    public static function decodeStoredText($string) {
+        return $string === null ? null : htmlspecialchars_decode((string)$string, ENT_QUOTES);
     }
     
     /**

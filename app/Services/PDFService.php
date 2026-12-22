@@ -53,8 +53,11 @@ class PDFService {
      * Build HTML for PDF
      */
     private static function buildHTML($einsatz, $personal, $dokumentation, $config) {
-        $e = function ($key) use ($einsatz) {
-            return htmlspecialchars((string)($einsatz[$key] ?? ''), ENT_QUOTES, 'UTF-8');
+        $esc = function ($value) {
+            return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+        };
+        $e = function ($key) use ($einsatz, $esc) {
+            return $esc($einsatz[$key] ?? '');
         };
         $navTitle = htmlspecialchars((string)($config['navigation_title'] ?? ''), ENT_QUOTES, 'UTF-8');
         $html = '<h1>Einsatzbericht ' . $navTitle . '</h1>';
@@ -71,14 +74,14 @@ class PDFService {
         $html .= "<table width='100%' border='1' cellpadding='5' cellspacing='0'><tr><th>Name</th></tr>";
         
         foreach ($personal as $p) {
-            $html .= "<tr><td>{$p['vorname']} {$p['nachname']}</td></tr>";
+            $html .= '<tr><td>' . $esc($p['vorname'] . ' ' . $p['nachname']) . '</td></tr>';
         }
         
         $html .= "</table><hr><h2>Dokumentation</h2>";
         $html .= "<table width='100%' border='1' cellpadding='5' cellspacing='0'><tr><th>#</th><th>Zeitpunkt</th><th>Text</th></tr>";
         
         foreach ($dokumentation as $d) {
-            $html .= "<tr><td>{$d['zeilennummer']}</td><td>{$d['zeitpunkt']}</td><td>{$d['text']}</td></tr>";
+            $html .= '<tr><td>' . $esc($d['zeilennummer']) . '</td><td>' . $esc($d['zeitpunkt']) . '</td><td>' . nl2br($esc($d['text'])) . '</td></tr>';
         }
         
         $html .= "</table>";

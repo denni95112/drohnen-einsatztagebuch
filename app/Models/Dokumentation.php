@@ -1,6 +1,7 @@
 <?php
 namespace App\Models;
 
+use App\Utils\Validator;
 use PDO;
 
 /**
@@ -16,7 +17,10 @@ class Dokumentation extends BaseModel {
         $order = strtoupper($order) === 'ASC' ? 'ASC' : 'DESC';
         $stmt = $this->db->prepare("SELECT * FROM {$this->table} WHERE einsatz_id = ? ORDER BY zeilennummer {$order}");
         $stmt->execute([$einsatzId]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return array_map(function ($entry) {
+            $entry['text'] = Validator::decodeStoredText($entry['text']);
+            return $entry;
+        }, $stmt->fetchAll(PDO::FETCH_ASSOC));
     }
     
     /**

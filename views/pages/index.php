@@ -8,7 +8,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Einsatztagebuch <?php echo $config['navigation_title'] ?></title>
+    <title>Einsatztagebuch <?php echo htmlspecialchars($config['navigation_title'] ?? '') ?></title>
     <link rel="stylesheet" href="<?= getVersionedAsset('css/index.css') ?>">
 </head>
 <body>

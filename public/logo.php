@@ -35,5 +35,8 @@ $mimes = [
 $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
 $mime = $mimes[$ext] ?? 'application/octet-stream';
 header('Content-Type: ' . $mime);
+// An SVG file can contain scripts
+header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'");
+header('X-Content-Type-Options: nosniff');
 header('Cache-Control: private, max-age=3600');
 readfile($fullPath);

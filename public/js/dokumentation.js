@@ -391,7 +391,9 @@ if (completeBtn) {
 function addEntryToTable(zeilennummer, zeitpunkt, text) {
     if (!domCache.tbody) return;
     const row = document.createElement("tr");
-    row.innerHTML = `<td>${zeilennummer}</td><td>${zeitpunkt}</td><td>${text}</td>`;
+    [zeilennummer, zeitpunkt, text].forEach(value => {
+        row.appendChild(document.createElement("td")).textContent = value;
+    });
     domCache.tbody.prepend(row);
 }
 

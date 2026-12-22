@@ -63,7 +63,9 @@ function updateTable() {
                 const fragment = document.createDocumentFragment();
                 eintraege.forEach(e => {
                     const row = document.createElement("tr");
-                    row.innerHTML = `<td>${e.zeilennummer}</td><td>${e.zeitpunkt}</td><td>${e.text}</td>`;
+                    [e.zeilennummer, e.zeitpunkt, e.text].forEach(value => {
+                        row.appendChild(document.createElement("td")).textContent = value;
+                    });
                     fragment.appendChild(row);
                 });
                 tbody.innerHTML = "";
