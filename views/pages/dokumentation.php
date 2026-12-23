@@ -125,7 +125,7 @@ $e = function ($text): string {
     <?php if (!$einsatz_abgeschlossen): ?><link rel="stylesheet" href="<?= getVersionedAsset('css/streams.css') ?>"><?php endif; ?>
     <link rel="stylesheet" href="<?= getVersionedAsset('css/dokumentation.css') ?>">
 </head>
-<body data-einsatz-id="<?= $einsatz_id ?>" data-dashboard-enabled="<?= $dashboardEnabled ? '1' : '0' ?>" data-start-day="<?= $startDay ?>" data-uavbos-mission="<?= $missionLinked ? $e($einsatz['uavbos_mission_id']) : '' ?>">
+<body<?= $einsatz_abgeschlossen ? '' : ' class="has-side"' ?> data-einsatz-id="<?= $einsatz_id ?>" data-dashboard-enabled="<?= $dashboardEnabled ? '1' : '0' ?>" data-start-day="<?= $startDay ?>" data-uavbos-mission="<?= $missionLinked ? $e($einsatz['uavbos_mission_id']) : '' ?>">
 <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
 <main>
     <?php if (isset($_GET['standort_api'])): ?>
