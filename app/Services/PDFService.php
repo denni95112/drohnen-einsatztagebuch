@@ -38,7 +38,8 @@ class PDFService {
             }
         }
         
-        $html = PdfReportTemplate::render($einsatz, $personal, $dokumentationEntries, $config, $uavBosData, $uavBosError);
+        $fontCache = self::getFontCache();
+        $html = PdfReportTemplate::render($einsatz, $personal, $dokumentationEntries, $config, $uavBosData, $uavBosError, $fontCache !== null);
         
         if (!function_exists('mb_internal_encoding')) {
             throw new \Exception('Die PHP-Erweiterung "mbstring" ist erforderlich für die PDF-Erstellung. Bitte mbstring aktivieren (z. B. unter Linux: php-mbstring installieren).');
@@ -58,9 +59,7 @@ class PDFService {
             'isHtml5ParserEnabled' => true,
             'chroot' => [dirname(__DIR__) . '/Resources'],
         ];
-        // dompdf stores the converted report font here. Without write access it uses DejaVu Sans.
-        $fontCache = dirname(__DIR__, 2) . '/cache/pdf-fonts';
-        if (is_dir($fontCache) || @mkdir($fontCache, 0755, true)) {
+        if ($fontCache !== null) {
             $options['fontDir'] = $options['fontCache'] = $fontCache;
         }
         $dompdf = new \Dompdf\Dompdf($options);
@@ -72,6 +71,19 @@ class PDFService {
         return $dompdf;
     }
     
+    /**
+     * Writable folder in which dompdf stores the converted report font. Without one dompdf
+     * would fail, so the report then uses the fonts that come with dompdf.
+     */
+    private static function getFontCache(): ?string {
+        foreach ([dirname(__DIR__, 2) . '/cache/pdf-fonts', sys_get_temp_dir() . '/einsatztagebuch-pdf-fonts-' . md5(__DIR__)] as $directory) {
+            if ((is_dir($directory) || @mkdir($directory, 0700, true)) && is_writable($directory)) {
+                return $directory;
+            }
+        }
+        return null;
+    }
+
     /**
      * @return array<string, mixed>
      */

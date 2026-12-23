@@ -15,9 +15,9 @@ class PdfReportTemplate {
      * @param array<string, mixed> $config
      * @param array<string, mixed>|null $uavBosData
      */
-    public static function render(array $einsatz, array $personal, array $entries, array $config, ?array $uavBosData, ?string $uavBosError): string {
+    public static function render(array $einsatz, array $personal, array $entries, array $config, ?array $uavBosData, ?string $uavBosError, bool $useAppFont = true): string {
         $html = '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><title>'
-            . self::e('Einsatzbericht ' . $einsatz['einsatznummer']) . '</title><style>' . self::css() . '</style></head><body>';
+            . self::e('Einsatzbericht ' . $einsatz['einsatznummer']) . '</title><style>' . self::css($useAppFont) . '</style></head><body>';
         $html .= self::head($einsatz, $config);
         $html .= self::facts([
             'Einsatznummer' => $einsatz['einsatznummer'] ?? '',
@@ -59,9 +59,9 @@ class PdfReportTemplate {
         $canvas->page_text($canvas->get_width() - 48 - $width, $y, 'Seite {PAGE_NUM} von {PAGE_COUNT}', $font, 8, $gray);
     }
 
-    private static function css(): string {
+    private static function css(bool $useAppFont): string {
         $fonts = '';
-        foreach (['normal' => 400, 'bold' => 600] as $weight => $file) {
+        foreach ($useAppFont ? ['normal' => 400, 'bold' => 600] : [] as $weight => $file) {
             $path = realpath(self::FONT_DIR . '/Barlow-' . $file . '.ttf');
             if ($path !== false) {
                 $fonts .= "@font-face{font-family:Barlow;font-weight:$weight;font-style:normal;src:url('" . str_replace('\\', '/', $path) . "') format('truetype')}";
