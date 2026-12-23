@@ -148,7 +148,14 @@ window.LiveMap = (function () {
             else if (follow && shown.length && map.getZoom() < 10) fit();
         }
 
-        return { update, resize() { map.invalidateSize(); if (follow) fit(); }, destroy() { map.remove(); } };
+        function resize() {
+            map.invalidateSize();
+            if (follow) fit();
+        }
+        const size = new ResizeObserver(resize);
+        size.observe(container);
+
+        return { update, resize, destroy() { size.disconnect(); map.remove(); } };
     }
 
     function renderDrones(container, data) {

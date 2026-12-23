@@ -6,6 +6,7 @@
 require_once dirname(__DIR__, 2) . '/bootstrap.php';
 require_once dirname(__DIR__, 2) . '/includes/icons.php';
 
+use App\Models\Einsatz;
 use App\Services\AuthService;
 use App\Services\ReadTokenService;
 
@@ -27,6 +28,12 @@ if (!$hasToken && !$loggedIn) {
         $problem = 'In diesem Link fehlt der Einsatz. Bitte scanne den QR-Code noch einmal oder lass dir den Link neu schicken.';
     } else {
         $problem = 'Dieser Link ist ungültig oder abgelaufen. Bitte lass dir den aktuellen QR-Code zeigen.';
+    }
+} elseif ($einsatz_id > 0) {
+    $einsatz = (new Einsatz())->find($einsatz_id);
+    if (!$einsatz || !empty($einsatz['endzeit'])) {
+        http_response_code(410);
+        $problem = $einsatz ? 'Dieser Einsatz ist abgeschlossen. Den Lagemonitor gibt es nur während des Einsatzes.' : 'Diesen Einsatz gibt es nicht mehr.';
     }
 }
 ?>
@@ -56,7 +63,7 @@ if (!$hasToken && !$loggedIn) {
     <section class="card pad prose">
         <h1>Lagemonitor nicht möglich</h1>
         <p role="alert"><?= htmlspecialchars($problem) ?></p>
-        <?php if ($token === null): ?><div class="actions"><a href="/public/index.php?page=login" class="btn btn-primary">Anmelden</a></div><?php endif; ?>
+        <?php if (!$loggedIn && $token === null): ?><div class="actions"><a href="/public/index.php?page=login" class="btn btn-primary">Anmelden</a></div><?php endif; ?>
     </section>
 </main>
 <?php include dirname(__DIR__) . '/layouts/footer.php'; ?>
@@ -91,15 +98,15 @@ if (!$hasToken && !$loggedIn) {
 
 <main class="monitor-live" id="monitor-live" hidden>
     <div class="monitor-main">
-    <div class="chips" id="monitor-sources" role="group" aria-label="Anzeigen" hidden></div>
     <section class="card monitor-map" id="monitor-map-card" aria-label="Karte">
         <div id="monitor-map"></div>
         <p class="note" id="map-hint" hidden>Für diesen Einsatz ist kein Ort auf der Karte gespeichert.</p>
     </section>
     <section class="monitor-streams" id="monitor-streams" aria-label="Livestreams" hidden></section>
     </div>
+    <p class="monitor-nothing" id="monitor-nothing" hidden>Für den Lagemonitor ist nichts ausgewählt. Das geht im Einsatz unter „Lagemonitor“.</p>
     <div class="monitor-side">
-        <section class="monitor-drones" aria-labelledby="drones-title">
+        <section class="monitor-drones" id="monitor-drones" aria-labelledby="drones-title">
             <h2 id="drones-title">Drohnen</h2>
             <div class="live-cards" id="monitor-cards"></div>
             <p class="sub" id="drones-more" hidden></p>
@@ -109,7 +116,7 @@ if (!$hasToken && !$loggedIn) {
             <h2 id="weather-title">Wetter</h2>
             <p id="weather-text"></p>
         </section>
-        <section class="monitor-log" aria-labelledby="log-title">
+        <section class="monitor-log" id="monitor-log" aria-labelledby="log-title">
             <h2 id="log-title">Letzte Einträge</h2>
             <ol id="monitor-entries"></ol>
             <p class="sub" id="log-empty" hidden>Noch keine Einträge.</p>

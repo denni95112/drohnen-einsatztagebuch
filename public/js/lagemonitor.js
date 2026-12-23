@@ -15,8 +15,6 @@
     const VERSION_CHECK_MS = 3600000;
     const TILE_RETRY_MS = 60000;
     const MANY_DRONES = 3;
-    const DEFAULT_STREAMS = 4; // more at once would be too small and too much data
-    const SOURCES_KEY = 'monitor-sources';
 
     const byId = id => document.getElementById(id);
     const { einsatzId: fixedId, token, version, timezone } = document.body.dataset;
@@ -74,12 +72,13 @@
         const code = body && body.error ? body.error.code : '';
         if (code === 'UNAUTHORIZED') throw problem('access', '');
         if (code === 'NOT_FOUND') throw problem('gone', '');
+        if (code === 'OPERATION_COMPLETED') throw problem('completed', '');
         throw problem('server', 'Der Server meldet einen Fehler.');
     }
 
     async function load(signal) {
         const id = fixedId || (await get('/api/v1/live/current', signal)).einsatz_id;
-        return id ? get(`/api/v1/live/${id}${token ? `?token=${encodeURIComponent(token)}` : ''}`, signal) : null;
+        return id ? get(`/api/v1/live/${id}?monitor=1${token ? `&token=${encodeURIComponent(token)}` : ''}`, signal) : null;
     }
 
     async function refresh() {
@@ -97,10 +96,11 @@
                 failure = '';
                 showProblem(token ? 'Dieser Link gilt nicht mehr' : 'Deine Anmeldung ist abgelaufen',
                     token ? 'Bitte lass dir den aktuellen QR-Code zeigen.' : 'Melde dich wieder an, dann öffne den Lagemonitor neu.', !token);
-            } else if (error.kind === 'gone') {
+            } else if (error.kind === 'gone' || error.kind === 'completed') {
                 failure = '';
                 // Without a fixed operation the next request finds out what is running now
-                if (fixedId) showProblem('Diesen Einsatz gibt es nicht mehr', 'Er wurde im Einsatztagebuch gelöscht.');
+                if (fixedId && error.kind === 'completed') showProblem('Der Einsatz ist abgeschlossen', 'Den Lagemonitor gibt es nur während des Einsatzes.');
+                else if (fixedId) showProblem('Diesen Einsatz gibt es nicht mehr', 'Er wurde im Einsatztagebuch gelöscht.');
                 else showWait();
             } else {
                 failure = error.kind === 'server' ? error.message : 'Keine Verbindung zum Server.';
@@ -131,7 +131,7 @@
     }
 
     // Only while nobody needs the monitor: a reload ends the full screen
-    const isUnused = () => view === 'wait' || view === 'problem' || (view === 'live' && !data.operation.running);
+    const isUnused = () => view === 'wait' || view === 'problem';
 
     async function checkVersion() {
         if (!isUnused() || Date.now() - lastVersionCheck < VERSION_CHECK_MS || failure) return;
@@ -199,9 +199,8 @@
         setText(byId('monitor-title'), type.charAt(0).toUpperCase() + type.slice(1));
         setText(byId('monitor-subtitle'), [operation.number && `Einsatz ${operation.number}`, operation.address].filter(Boolean).join(', '));
         const state = byId('monitor-state');
-        state.classList.toggle('state-air', operation.running);
-        byId('monitor-times').classList.toggle('ended', !operation.running);
-        setText(state, operation.running ? 'Einsatz läuft' : 'Abgeschlossen');
+        state.classList.add('state-air');
+        setText(state, 'Einsatz läuft');
 
         if (isNew) {
             // A new map without the trails and the section of the previous operation
@@ -238,8 +237,7 @@
     }
 
     function dronesHint(situation) {
-        const { operation, drones } = situation;
-        if (!operation.running) return 'Der Einsatz ist abgeschlossen. Live-Daten gibt es nur während des Einsatzes.';
+        const { drones } = situation;
         if (!situation.uavbos) return 'Live-Positionen gibt es nur mit UAV-BOS. Die Einträge laufen ohne weiter.';
         if (!situation.mission_linked) return `Es ist noch keine UAV-BOS-Mission ausgewählt.${token ? '' : ' Das geht auf der Seite des Einsatzes.'}`;
         if (situation.error) return 'UAV-BOS antwortet gerade nicht, deshalb fehlen die Drohnen. Die Seite versucht es weiter.';
@@ -269,7 +267,7 @@
         }
         setText(byId('drones-hint'), dronesHint(situation));
 
-        byId('monitor-weather').hidden = !(operation.running && situation.uavbos && situation.weather_station_id);
+        byId('monitor-weather').hidden = !(situation.uavbos && situation.weather_station_id);
         byId('weather-text').textContent = LiveMap.weatherText(situation.weather)
             || (situation.weather_loading ? 'Wird geladen…' : 'Die Wetterstation liefert gerade keine Werte.');
 
@@ -278,50 +276,20 @@
             || situation.drones.some(drone => drone.latitude !== null && drone.longitude !== null);
     }
 
-    /* ---- Map and streams: each can be switched off on this device ---- */
-
-    const chosen = (() => {
-        try { return JSON.parse(localStorage.getItem(SOURCES_KEY)) || {}; } catch (error) { return {}; }
-    })();
-
-    function choose(key, on) {
-        chosen[key] = on;
-        // Only what exists now, otherwise the list would grow with every operation
-        const known = ['map', ...data.streams.map(stream => String(stream.id))];
-        Object.keys(chosen).forEach(name => { if (!known.includes(name)) delete chosen[name]; });
-        try { localStorage.setItem(SOURCES_KEY, JSON.stringify(chosen)); } catch (error) { /* only for now */ }
-        renderSources();
-        trim();
-    }
-
+    // What is shown is chosen on the page of the operation
     function renderSources() {
-        const { streams } = data;
-        const isOn = (key, standard) => (key in chosen ? chosen[key] : standard);
-        const shown = streams.filter((stream, index) => isOn(String(stream.id), index < DEFAULT_STREAMS));
-        const showsMap = isOn('map', true) || !shown.length;
-        const box = byId('monitor-sources');
-        const sources = streams.length ? [['map', 'Karte', showsMap], ...streams.map(stream => [String(stream.id), stream.name, shown.includes(stream)])] : [];
-        const signature = JSON.stringify(sources);
-        if (box.dataset.signature !== signature) {
-            const focused = document.activeElement && document.activeElement.dataset.source;
-            box.dataset.signature = signature;
-            box.replaceChildren(...sources.map(([key, name, on]) => {
-                const chip = document.createElement('button');
-                chip.type = 'button';
-                chip.className = 'chip';
-                chip.dataset.source = key;
-                chip.textContent = name;
-                chip.setAttribute('aria-pressed', String(on));
-                chip.addEventListener('click', () => choose(key, !on));
-                return chip;
-            }));
-            box.hidden = !sources.length;
-            const again = focused && [...box.children].find(chip => chip.dataset.source === focused);
-            if (again) again.focus();
-        }
-        byId('monitor-map-card').hidden = !showsMap;
-        byId('monitor-streams').hidden = !shown.length;
-        Streams.sync(byId('monitor-streams'), shown);
+        const { shows, streams, uavbos } = data;
+        const hasWeather = uavbos && Boolean(data.weather_station_id);
+        const main = shows.map || streams.length > 0;
+        const side = shows.map || shows.log || hasWeather;
+        byId('monitor-map-card').hidden = byId('monitor-drones').hidden = !shows.map;
+        byId('monitor-log').hidden = !shows.log;
+        byId('monitor-streams').hidden = !streams.length;
+        document.querySelector('.monitor-main').hidden = !main;
+        document.querySelector('.monitor-side').hidden = !side;
+        byId('monitor-nothing').hidden = main || side;
+        byId('monitor-live').classList.toggle('single', !main || !side);
+        Streams.sync(byId('monitor-streams'), streams);
     }
 
     function renderEntries() {
@@ -391,7 +359,7 @@
             if (clock.textContent !== time) clock.textContent = time;
         });
         if (view !== 'live') return;
-        const since = data.operation.running ? Math.max(0, Math.round((Date.now() - lastSuccess) / 1000)) : 0;
+        const since = Math.max(0, Math.round((Date.now() - lastSuccess) / 1000));
         byId('monitor-duration').textContent = formatDuration(data.operation.elapsed_seconds + since);
     }
 
@@ -433,7 +401,6 @@
     byId('monitor-map').addEventListener('error', event => {
         if (event.target.classList.contains('leaflet-tile')) failedTiles.add(event.target);
     }, true);
-    new ResizeObserver(() => { if (map) map.resize(); }).observe(byId('monitor-map'));
     window.addEventListener('resize', trim);
     if (document.fonts) document.fonts.ready.then(trim);
     document.addEventListener('visibilitychange', () => {

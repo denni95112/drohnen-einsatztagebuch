@@ -6,6 +6,7 @@ require_once dirname(__DIR__, 2) . '/bootstrap.php';
 
 use App\Services\AuthService;
 use App\Services\DashboardApiService;
+use App\Services\MonitorService;
 use App\Services\UavBosApiService;
 use App\Models\Einsatz;
 use App\Models\Dokumentation;
@@ -143,6 +144,7 @@ $e = function ($text): string {
 </head>
 <body<?= $einsatz_abgeschlossen ? '' : ' class="has-side"' ?> data-einsatz-id="<?= $einsatz_id ?>" data-dashboard-enabled="<?= $dashboardEnabled ? '1' : '0' ?>" data-start-day="<?= $startDay ?>" data-uavbos-mission="<?= $missionLinked ? $e($einsatz['uavbos_mission_id']) : '' ?>">
 <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
+<div class="columns">
 <main>
     <?php if (isset($_GET['standort_api'])): ?>
         <?php if ($_GET['standort_api'] === '1'): ?>
@@ -270,7 +272,6 @@ $e = function ($text): string {
             <div class="live-cards" id="live-drones"></div>
             <div class="live-foot">
                 <span class="hint" id="live-time">Wird geladen…</span>
-                <a class="btn btn-small" href="/public/index.php?page=lagemonitor&amp;einsatz_id=<?= $einsatz_id ?>" target="_blank" rel="noopener">Lagemonitor öffnen</a>
             </div>
         </div>
     </section>
@@ -282,7 +283,6 @@ $e = function ($text): string {
             <ul class="streams-list" id="streams-list"></ul>
             <p class="note note-stop message" id="streams-message" role="alert" hidden></p>
             <div class="stack" id="streams-frames"></div>
-            <label class="check" id="streams-share"><input type="checkbox" id="streams-shared" autocomplete="off"> Auch im geteilten Lagemonitor zeigen</label>
             <form class="stack" id="stream-form">
                 <div class="field">
                     <label for="stream-url">Weiteren Stream hinzufügen</label>
@@ -295,6 +295,32 @@ $e = function ($text): string {
                 <div><button type="submit" class="btn">Hinzufügen</button></div>
             </form>
             <p class="hint">Gilt nur für diesen Einsatz. Feste Links trägt ein Admin in der Verwaltung ein.</p>
+        </div>
+    </details>
+    <?php $monitorUrl = MonitorService::getUrl($einsatz_id); ?>
+    <details class="card change" id="monitor" data-state="<?= $e(json_encode(['items' => MonitorService::getItems($einsatz), 'shared' => !empty($einsatz['streams_shared'])])) ?>">
+        <summary>Lagemonitor</summary>
+        <div class="pad stack">
+            <div class="field" role="group" aria-labelledby="monitor-items-label">
+                <span class="label" id="monitor-items-label">Das zeigt der Lagemonitor</span>
+                <div id="monitor-items"></div>
+                <p class="hint">Gilt für alle Bildschirme, auf denen dieser Einsatz läuft. Änderungen erscheinen dort nach wenigen Sekunden.</p>
+            </div>
+            <p class="note note-stop message" id="monitor-message" role="alert" hidden></p>
+            <div><a class="btn" href="/public/index.php?page=lagemonitor&amp;einsatz_id=<?= $einsatz_id ?>" target="_blank" rel="noopener">Lagemonitor öffnen</a></div>
+            <?php if ($monitorUrl !== ''): ?>
+            <div class="monitor-share stack">
+                <div>
+                    <h3>Teilen ohne Anmeldung</h3>
+                    <p class="hint">Der Link gilt nur für diesen Einsatz und nur, bis du ihn abschließt.</p>
+                </div>
+                <img class="qr" id="monitor-qr" data-src="/api/v1/qr?data=<?= urlencode($monitorUrl) ?>" width="200" height="200" alt="QR-Code für den Lagemonitor">
+                <input type="text" id="monitor-link" value="<?= $e($monitorUrl) ?>" readonly aria-label="Link zum Lagemonitor">
+                <div><button type="button" class="btn" id="copy-monitor-link">Link kopieren</button></div>
+                <p class="hint" id="copy-monitor-status" role="status" hidden></p>
+                <label class="check" id="streams-share"><input type="checkbox" id="streams-shared" autocomplete="off"> Streams auch über diesen Link zeigen</label>
+            </div>
+            <?php endif; ?>
         </div>
     </details>
     </div>
@@ -417,13 +443,28 @@ $e = function ($text): string {
     </div>
     <p class="visually-hidden" id="announcer" role="status"></p>
 </main>
+<?php if (!$einsatz_abgeschlossen): // Filled on wide screens, see dokumentation_side.js ?>
+<aside id="side-column" aria-label="Lage und Einsatzdaten"></aside>
+<nav class="side-bar" id="side-bar" aria-label="Rechte Seite">
+    <button type="button" id="side-toggle" aria-expanded="true" aria-controls="side-column"><i aria-hidden="true"></i><span>Einklappen</span></button>
+    <?php if ($uavBosActive): ?><button type="button" data-section="live"<?= $missionLinked ? '' : ' hidden' ?>><?= icon('map') ?><span>Lage</span></button><?php endif; ?>
+    <button type="button" data-section="streams"><?= icon('play') ?><span>Streams</span></button>
+    <button type="button" data-section="monitor"><?= icon('screen') ?><span>Monitor</span></button>
+    <?php if ($uavBosActive): ?><button type="button" data-section="uavbos"><?= icon('drone') ?><span>UAV-BOS</span></button><?php endif; ?>
+    <button type="button" data-section="edit-operation"><?= icon('settings') ?><span>Einsatz</span></button>
+</nav>
+<?php endif; ?>
+</div>
 <?php include dirname(__DIR__) . '/layouts/footer.php'; ?>
 <?php if ($uavBosActive): ?><script src="<?= getVersionedAsset('js/live_map.js') ?>"></script><?php endif; ?>
 
+<?php if (!$einsatz_abgeschlossen): ?><script src="<?= getVersionedAsset('js/dokumentation_side.js') ?>"></script><?php endif; ?>
 <script src="<?= getVersionedAsset('js/dokumentation.js') ?>"></script>
 <?php if (!$einsatz_abgeschlossen): ?>
 <script src="<?= getVersionedAsset('js/streams.js') ?>"></script>
 <script src="<?= getVersionedAsset('js/dokumentation_streams.js') ?>"></script>
+<script src="<?= getVersionedAsset('js/copy_link.js') ?>"></script>
+<script src="<?= getVersionedAsset('js/dokumentation_monitor.js') ?>"></script>
 <script src="<?= getVersionedAsset('js/address.js') ?>"></script>
 <script src="<?= getVersionedAsset('js/dokumentation_edit.js') ?>"></script>
 <?php endif; ?>
