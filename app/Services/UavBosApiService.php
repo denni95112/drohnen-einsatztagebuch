@@ -320,6 +320,15 @@ class UavBosApiService {
             error_log('UAV-BOS track export did not contain valid GeoJSON.');
             return null;
         }
+        // "drones" also contains the remote controls, which are the positions of the pilots
+        if (is_array($geoJson['features'] ?? null)) {
+            $geoJson['features'] = array_values(array_filter($geoJson['features'], static function ($feature): bool {
+                return ($feature['properties']['category'] ?? null) !== 'controller';
+            }));
+            if ($geoJson['features'] === []) {
+                return null;
+            }
+        }
         return $geoJson;
     }
 
