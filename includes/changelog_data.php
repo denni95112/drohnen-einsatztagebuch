@@ -6,6 +6,22 @@
 
 $changelog = [
     [
+        'version' => '1.1.8',
+        'date' => '2026-12-23',
+        'changes' => [
+            'UAV-BOS: Für Wetterdaten braucht der API-Key zusätzlich das Recht weather:read (optional)',
+        ],
+        'bugfixes' => [
+            'Kurz nach einem Update konnten gleichzeitige Aufrufe einen Datenbankfehler zeigen',
+        ],
+        'new_features' => [
+            'Neuer Einsatz: laufende UAV-BOS-Mission antippen, Art, Ort, Koordinaten und Einsatznummer werden übernommen',
+            'Live-Lage im Einsatz: Karte mit Drohnen, Höhe, Akku und Restflugzeit, pro Einsatz ausblendbar',
+            'Lagemonitor: eigene Vollbildseite für Fernseher, Einsatzleitwagen oder Handy, mit eigenem Link und QR-Code teilbar',
+            'Wetterstation einbeziehen (pro Einsatz wählbar): Wetter im Protokoll beim Einschalten und bei jedem Start, Übersicht im PDF',
+        ]
+    ],
+    [
         'version' => '1.1.7',
         'date' => '2026-12-23',
         'changes' => [
