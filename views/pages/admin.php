@@ -492,6 +492,14 @@ if (isset($_POST['update_password'])) {
     }
 }
 
+if (isset($_POST['save_beta_updates'])) {
+    require_once dirname(__DIR__, 2) . '/utils.php';
+    if (updateConfig('beta_updates', !empty($_POST['beta_updates']))) {
+        header("Location: /public/index.php?page=admin&success=" . (!empty($_POST['beta_updates']) ? 'beta_an' : 'beta_aus'));
+        exit;
+    }
+}
+
 if (isset($_POST['save_dashboard_api'])) {
     require_once dirname(__DIR__, 2) . '/utils.php';
     $apiUrl = trim($_POST['dashboard_api_url'] ?? '');
@@ -647,6 +655,8 @@ $savedKey = ' placeholder="••••••••••••••••"';
             "db_geloescht" => "Die Datenbank wurde gelöscht.",
             "db_neu_erstellt" => "Die Datenbank wurde neu angelegt.",
             "einheit_geaendert" => "Der Name der Einheit wurde geändert.",
+            "beta_an" => "Beta-Versionen werden jetzt als Update angeboten.",
+            "beta_aus" => "Es werden nur noch fertige Versionen als Update angeboten.",
             "passwort_geaendert" => "Das Admin-Passwort wurde geändert.",
             "uavbos_gespeichert" => "Die Verbindung zu UAV-BOS wurde gespeichert.",
             "uavbos_drohnen_gespeichert" => "Die Zuordnung der Drohnen wurde gespeichert.",
@@ -874,6 +884,15 @@ $savedKey = ' placeholder="••••••••••••••••"';
     <section class="card pad stack">
         <h2>Updates</h2>
         <p class="sub">Installiert ist Version <?= htmlspecialchars(APP_VERSION) ?>. Das Update-Tool sucht neue Versionen und installiert sie.</p>
+        <form method="post" action="<?= $adminUrl ?>" class="stack">
+            <?= csrfField() ?>
+            <label class="check">
+                <input type="checkbox" name="beta_updates" value="1" aria-describedby="beta-hint"<?= !empty($config['beta_updates']) ? ' checked' : '' ?>>
+                Auch Beta-Versionen anbieten
+            </label>
+            <p class="hint" id="beta-hint">Betas enthalten neue Funktionen früher, können aber Fehler haben. Lade vor jedem Beta-Update die Datenbank herunter. Ohne Haken bekommst du nur fertige Versionen.</p>
+            <div><button type="submit" name="save_beta_updates" class="btn">Auswahl speichern</button></div>
+        </form>
         <div class="actions">
             <a href="/updater/updater_page.php" class="btn">Update-Tool öffnen</a>
             <a href="/public/index.php?page=changelog" class="btn">Changelog ansehen</a>

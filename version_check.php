@@ -7,12 +7,18 @@
  * @return array|null Array with 'new_version' and 'url' if update available, null otherwise
  */
 function checkForNewVersion($currentVersion, $config) {
+    require_once __DIR__ . '/includes/release_channel.php';
+    $beta = wantsBetaUpdates($config);
     $cacheFile = __DIR__ . '/cache/version_check.json';
     $cacheTime = 3600;
     
     $cacheData = null;
     if (file_exists($cacheFile)) {
         $cacheData = json_decode(file_get_contents($cacheFile), true);
+        // The answer for the other choice is useless
+        if (is_array($cacheData) && !empty($cacheData['beta']) !== $beta) {
+            $cacheData = null;
+        }
         if ($cacheData && isset($cacheData['timestamp']) && (time() - $cacheData['timestamp']) < $cacheTime) {
             if (isset($cacheData['new_version']) && version_compare($cacheData['new_version'], $currentVersion, '>')) {
                 return [
@@ -29,7 +35,7 @@ function checkForNewVersion($currentVersion, $config) {
     }
     
     $ch = curl_init();
-    curl_setopt($ch, CURLOPT_URL, 'https://api.github.com/repos/denni95112/drohnen-einsatztagebuch/releases/latest');
+    curl_setopt($ch, CURLOPT_URL, 'https://api.github.com/repos/denni95112/drohnen-einsatztagebuch/releases' . ($beta ? '' : '/latest'));
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_USERAGENT, 'Drohnen-Einsatztagebuch');
     curl_setopt($ch, CURLOPT_TIMEOUT, 5);
@@ -52,6 +58,7 @@ function checkForNewVersion($currentVersion, $config) {
         }
         @file_put_contents($cacheFile, json_encode([
             'timestamp' => time() - $cacheTime + 600,
+            'beta' => $beta,
             'new_version' => $cacheData['new_version'] ?? null,
             'url' => $cacheData['url'] ?? null
         ]));
@@ -67,6 +74,9 @@ function checkForNewVersion($currentVersion, $config) {
     }
     
     $data = json_decode($response, true);
+    if ($beta) {
+        $data = is_array($data) ? findLatestRelease($data, true) : null;
+    }
     if (!$data || !isset($data['tag_name'])) {
         return null;
     }
@@ -82,6 +92,7 @@ function checkForNewVersion($currentVersion, $config) {
     
     file_put_contents($cacheFile, json_encode([
         'timestamp' => time(),
+        'beta' => $beta,
         'new_version' => $hasUpdate ? $latestVersion : null,
         'url' => $releaseUrl
     ]));
