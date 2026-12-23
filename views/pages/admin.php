@@ -797,7 +797,7 @@ $savedKey = ' placeholder="••••••••••••••••"';
             <div class="field">
                 <label for="uavbos_api_token">API-Key</label>
                 <input type="password" id="uavbos_api_token" name="uavbos_api_token" autocomplete="off"<?= $uavBosTokenSet ? $savedKey : '' ?> aria-describedby="uavbos-token-hint">
-                <p class="hint" id="uavbos-token-hint"><?= $uavBosTokenSet ? 'Ein Key ist gespeichert. Leer lassen, um ihn zu behalten.' : 'Nötige Rechte: missions:read, missions:export, devices:read, telemetry:read, flightbooks:read.' ?></p>
+                <p class="hint" id="uavbos-token-hint"><?= $uavBosTokenSet ? 'Ein Key ist gespeichert. Leer lassen, um ihn zu behalten.' : 'Nötige Rechte: missions:read, missions:export, devices:read, telemetry:read, flightbooks:read. Mit missions:write wird die Mission beim Abschluss des Einsatzes beendet.' ?></p>
             </div>
             <div class="field">
                 <label for="locationiq_api_key">LocationIQ-Key für die Karte im PDF (optional)</label>

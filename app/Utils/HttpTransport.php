@@ -19,9 +19,9 @@ class HttpTransport {
     }
 
     /**
-     * @param string $method GET or POST
+     * @param string $method GET, POST or PATCH
      * @param array $headers Lines like "Name: value"
-     * @param string|null $body Raw body (e.g. JSON) for POST
+     * @param string|null $body Raw body (e.g. JSON) for POST and PATCH
      * @return array{body: string|false, http_code: int, error: string}
      */
     public static function request(
@@ -61,6 +61,9 @@ class HttpTransport {
         if ($method === 'POST') {
             curl_setopt($ch, CURLOPT_POST, true);
             curl_setopt($ch, CURLOPT_POSTFIELDS, $body ?? '');
+        } elseif ($method !== 'GET') {
+            curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $body ?? '');
         }
         $response = curl_exec($ch);
         $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -98,7 +101,7 @@ class HttpTransport {
             'follow_location' => 1,
             'max_redirects' => 5,
         ];
-        if ($method === 'POST') {
+        if ($method !== 'GET') {
             $http['content'] = $body ?? '';
         }
 

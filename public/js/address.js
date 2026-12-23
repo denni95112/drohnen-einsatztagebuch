@@ -1,7 +1,7 @@
 /*
  * Addresses and coordinates with Nominatim (OpenStreetMap).
  * Address.reverse(lat, lng) -> "Seeweg 14, 38300 Musterstadt"
- * Address.search(text)      -> { latitude, longitude, name } or null
+ * Address.search(text, near) -> { latitude, longitude, name } or null. near = [lat, lng]: prefer places around it
  * Both throw if the service does not answer.
  */
 window.Address = (function () {
@@ -36,8 +36,9 @@ window.Address = (function () {
         return short(data);
     }
 
-    async function search(text) {
-        const [hit] = await get(`search?format=json&addressdetails=1&accept-language=de&limit=1&q=${encodeURIComponent(text)}`);
+    async function search(text, near = null) {
+        const box = near ? `&viewbox=${near[1] - 0.6},${near[0] + 0.4},${near[1] + 0.6},${near[0] - 0.4}` : '';
+        const [hit] = await get(`search?format=json&addressdetails=1&accept-language=de&limit=1&q=${encodeURIComponent(text)}${box}`);
         return hit ? { latitude: Number(hit.lat), longitude: Number(hit.lon), name: short(hit) } : null;
     }
 

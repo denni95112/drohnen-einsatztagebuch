@@ -145,6 +145,17 @@ $e = function ($text): string {
 <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
 <div class="columns">
 <main>
+    <?php $missionResult = $einsatz_abgeschlossen && !empty($einsatz['uavbos_mission_id']) ? ($_GET['mission'] ?? '') : ''; ?>
+    <?php if ($missionResult === 'closed'): ?>
+        <p class="note note-ok" role="status">Die Mission in UAV-BOS ist auch beendet.</p>
+    <?php elseif ($missionResult === 'forbidden' || $missionResult === 'failed'): ?>
+        <div class="note note-air stack" role="alert">
+            <p>Der Einsatz ist abgeschlossen, die Mission in UAV-BOS läuft aber noch. <?= $missionResult === 'forbidden'
+                ? 'Dem API-Key fehlt das Recht missions:write oder die Mission gehört einer anderen Einheit. Beende sie in UAV-BOS von Hand.'
+                : 'UAV-BOS hat nicht wie erwartet geantwortet. Versuche es noch einmal oder beende sie dort von Hand.' ?></p>
+            <button type="button" class="btn btn-small" id="mission-retry">Mission noch einmal beenden</button>
+        </div>
+    <?php endif; ?>
     <?php if (isset($_GET['standort_api'])): ?>
         <?php if ($_GET['standort_api'] === '1'): ?>
             <p class="note note-ok" role="status">Der Flugstandort wurde im Flug- und Dienstbuch angelegt.</p>

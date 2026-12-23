@@ -835,6 +835,26 @@
         button.textContent = label;
     });
 
+    // Also ends the mission in UAV-BOS. For a completed operation it repeats only that
+    async function complete() {
+        const result = await request(`/api/v1/einsatz/${einsatzId}/complete`, {}, 45);
+        window.location.replace(`/public/index.php?page=dokumentation&einsatz_id=${einsatzId}${result.mission ? `&mission=${result.mission}` : ''}`);
+    }
+
+    const missionRetry = document.getElementById('mission-retry');
+    if (missionRetry) {
+        missionRetry.addEventListener('click', async () => {
+            missionRetry.disabled = true;
+            showMessage(pageMessage, '');
+            try {
+                await complete();
+            } catch (error) {
+                showMessage(pageMessage, `Die Mission wurde nicht beendet. ${error.message}`);
+                missionRetry.disabled = false;
+            }
+        });
+    }
+
     const completeButton = document.querySelector('[data-action="complete"]');
     if (completeButton) {
         completeButton.addEventListener('click', async () => {
@@ -842,12 +862,12 @@
             const warnings = [];
             if (flying.length) warnings.push(`Noch in der Luft: ${flying.join(', ')}. Die Landung kann danach nicht mehr eingetragen werden.`);
             if (textEntry.value.trim()) warnings.push('Der Text im Eingabefeld ist noch nicht eingetragen.');
+            if (document.body.dataset.uavbosMission) warnings.push('Die verknüpfte Mission in UAV-BOS wird auch beendet.');
             if (!confirm(['Einsatz wirklich abschließen?', ...warnings].join('\n\n'))) return;
             completeButton.disabled = true;
             showMessage(pageMessage, '');
             try {
-                await request(`/api/v1/einsatz/${einsatzId}/complete`, {});
-                window.location.reload();
+                await complete();
             } catch (error) {
                 showMessage(pageMessage, `Der Einsatz wurde nicht abgeschlossen. ${error.message}`);
                 completeButton.disabled = false;

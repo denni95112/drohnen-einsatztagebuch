@@ -4,7 +4,7 @@ namespace App\Services;
 use App\Utils\HttpTransport;
 
 /**
- * Read-only client for the optional UAV-BOS Customer API.
+ * Client for the optional UAV-BOS Customer API. It only reads, except for ending the mission of a completed operation.
  */
 class UavBosApiService {
     private const PLACEHOLDER_TOKEN = 'TOKEN';
@@ -127,15 +127,24 @@ class UavBosApiService {
             'X-API-Key: ' . $token,
             'Accept: application/json',
         ], null, 15, HttpTransport::isLocalDevUrl($weatherUrl));
+        // Also optional. There is no mission with this ID, so nothing changes
+        $missionUrl = $url . '/v1/missions/' . self::UNKNOWN_ID;
+        $write = HttpTransport::request($missionUrl, 'PATCH', [
+            'X-API-Key: ' . $token,
+            'Accept: application/json',
+            'Content-Type: application/json',
+        ], '{"status":"completed"}', 15, HttpTransport::isLocalDevUrl($missionUrl));
         return ['success' => true, 'message' => 'Verbindung erfolgreich. Der API-Key hat alle nötigen Rechte.'
+            . ($write['http_code'] === 403 ? ' Um Missionen beim Abschluss eines Einsatzes zu beenden, fehlt noch das Recht missions:write.' : '')
             . ($weather['http_code'] === 403 ? ' Für Wetterdaten fehlt noch das Recht weather:read.' : '')];
     }
 
     /**
      * @param array<string, scalar|null> $query
+     * @param array<string, mixed>|null $change Fields to change (PATCH), null = only read
      * @return array{data: mixed, page: array<string, mixed>|null}
      */
-    private static function request(string $path, array $query = []): array {
+    private static function request(string $path, array $query = [], ?array $change = null): array {
         if (!self::isEnabled()) {
             throw new \RuntimeException('UAV-BOS-Integration ist nicht aktiviert.');
         }
@@ -146,10 +155,12 @@ class UavBosApiService {
             $url .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         }
 
-        $result = HttpTransport::request($url, 'GET', [
-            'X-API-Key: ' . $config['api_token'],
-            'Accept: application/json',
-        ], null, self::$timeout, HttpTransport::isLocalDevUrl($url));
+        $headers = ['X-API-Key: ' . $config['api_token'], 'Accept: application/json'];
+        if ($change !== null) {
+            $headers[] = 'Content-Type: application/json';
+        }
+        $result = HttpTransport::request($url, $change === null ? 'GET' : 'PATCH', $headers,
+            $change === null ? null : json_encode($change), self::$timeout, HttpTransport::isLocalDevUrl($url));
 
         if ($result['body'] === false) {
             throw new \RuntimeException('UAV-BOS-Anfrage fehlgeschlagen: ' . $result['error']);
@@ -396,6 +407,34 @@ class UavBosApiService {
             $offset += count($samples);
         } while ($hasMore && $samples !== []);
         return $maxHeight;
+    }
+
+    /**
+     * End a mission. Nothing happens if it has already ended.
+     *
+     * @param string $endedAt Local time
+     * @throws \RuntimeException if the mission is still running
+     */
+    public static function completeMission(string $missionId, string $endedAt): void {
+        $mission = self::getMission($missionId);
+        if ($mission === null || in_array($mission['status'] ?? null, ['completed', 'cancelled'], true)) {
+            return;
+        }
+        $change = [
+            'status' => 'completed',
+            'ended_at' => (new \DateTimeImmutable($endedAt))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
+        ];
+        $path = 'missions/' . rawurlencode($missionId);
+        try {
+            self::request($path, [], $change);
+        } catch (UavBosApiException $e) {
+            // A second attempt does no harm, the change is the same
+            if ($e->getHttpStatus() < 500) {
+                throw $e;
+            }
+            sleep(1);
+            self::request($path, [], $change);
+        }
     }
 
     public static function toLocalTime(?string $isoUtc): string {

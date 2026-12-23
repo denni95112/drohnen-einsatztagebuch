@@ -5,6 +5,8 @@ use App\Models\Einsatz;
 use App\Models\Personal;
 use App\Services\DashboardApiService;
 use App\Services\PDFService;
+use App\Services\UavBosApiException;
+use App\Services\UavBosApiService;
 use App\Utils\Validator;
 use App\Middleware\AuthMiddleware;
 
@@ -163,7 +165,32 @@ class EinsatzController extends BaseController {
         
         $model->complete($id);
         
-        $this->success(['id' => $id], 'Operation completed successfully');
+        $this->success(['id' => $id, 'mission' => $this->completeMission($model, (int) $id)], 'Operation completed successfully');
+    }
+    
+    /**
+     * End the linked UAV-BOS mission, too. The operation is already completed, whatever UAV-BOS answers.
+     * Completing again repeats only this.
+     *
+     * @return string '' = nothing to do, 'closed', 'forbidden' or 'failed'
+     */
+    private function completeMission(Einsatz $model, int $id): string {
+        $einsatz = $model->find($id);
+        $missionId = (string) ($einsatz['uavbos_mission_id'] ?? '');
+        // Another running operation may need the same mission
+        if ($missionId === '' || !UavBosApiService::isEnabled() || $model->getRunningByMission($missionId)) {
+            return '';
+        }
+        // A slow answer must not block other requests of this user
+        session_write_close();
+        UavBosApiService::setTimeout(8);
+        try {
+            UavBosApiService::completeMission($missionId, (string) $einsatz['endzeit']);
+            return 'closed';
+        } catch (\RuntimeException $e) {
+            error_log('UAV-BOS: mission not ended: ' . $e->getMessage());
+            return $e instanceof UavBosApiException && $e->getHttpStatus() === 403 ? 'forbidden' : 'failed';
+        }
     }
     
     /**

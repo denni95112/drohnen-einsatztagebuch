@@ -9,7 +9,11 @@
     let map = null;
     let marker = null;
     let selectedAddress = ''; // Address of the search result under the marker
-    let positionSource = ''; // 'device' (automatic), 'mission' or 'user'
+    // 'device' (automatic), 'gps' (button), 'address' (typed), 'mission' or 'user' (map)
+    let positionSource = '';
+    let gpsAddress = ''; // Address the button "Mein Standort" has found
+    let addressRequest = 0;
+    let pendingAddress = null; // Search for the typed address
     let devicePosition = null;
 
     const el = id => document.getElementById(id);
@@ -54,6 +58,57 @@
         }
     }
 
+    function clearFormPosition() {
+        el('gps_lat').value = el('gps_lng').value = positionSource = '';
+        showLocationHint();
+    }
+
+    // A typed address moves the coordinates, but not a point that was chosen on the map or comes from a mission
+    async function followAddress() {
+        const text = el('adresse').value.trim();
+        const request = ++addressRequest;
+        if (positionSource === 'user' || positionSource === 'mission') {
+            setFormPosition(...formPosition(), positionSource === 'user'
+                ? 'Sie bleiben beim Punkt, den du auf der Karte gewählt hast.' : 'Sie bleiben bei denen der Mission.');
+            return;
+        }
+        // Only something added, for example "Hintereingang"
+        if (positionSource === 'gps' && gpsAddress && text.includes(gpsAddress)) return;
+        const near = formPosition() || devicePosition;
+        const byButton = positionSource === 'gps';
+        // Nobody chose these, so they must not stay at another address
+        if (!byButton) clearFormPosition();
+        if (text === '') {
+            if (!byButton && devicePosition) useStoredDevicePosition();
+            else if (!byButton) setPositionStatus('Noch keine Koordinaten (optional).');
+            return;
+        }
+        const sourceBefore = positionSource;
+        setPositionStatus('Koordinaten zur Adresse werden gesucht…');
+        let hit = null;
+        let problem = 'Die Adresse wurde auf der Karte nicht gefunden.';
+        try {
+            hit = await Address.search(text, near);
+        } catch (error) {
+            problem = 'Die Adresssuche antwortet nicht.';
+        }
+        // Typed again or another position chosen in the meantime
+        if (request !== addressRequest || positionSource !== sourceBefore) return;
+        if (hit) {
+            setFormPosition(hit.latitude, hit.longitude, `Gefunden: ${hit.name}`);
+            positionSource = 'address';
+        } else if (byButton) {
+            setFormPosition(...formPosition(), `${problem} Das ist weiter der Standort deines Geräts.`);
+        } else {
+            setPositionStatus(`${problem} Der Einsatz startet ohne Koordinaten, außer du nutzt „Mein Standort“ oder „Auf Karte wählen“.`);
+        }
+    }
+
+    function startFollowing() {
+        const search = followAddress().finally(() => { if (pendingAddress === search) pendingAddress = null; });
+        pendingAddress = search;
+    }
+
     // ---- GPS ----
     function getPosition() {
         return new Promise((resolve, reject) => {
@@ -73,8 +128,11 @@
             // A mission chosen while waiting is the newer decision
             if (positionSource === 'mission' && mission !== missionBefore) return;
             setFormPosition(lat, lng);
-            positionSource = 'user';
+            positionSource = 'gps';
+            gpsAddress = '';
+            const typed = el('adresse').value;
             await lookUpAddress(lat, lng);
+            if (positionSource === 'gps' && el('adresse').value !== typed) gpsAddress = el('adresse').value;
             forgetReplaced();
         } catch (error) {
             setPositionStatus('Dein Gerät gibt keinen Standort weiter. Erlaube den Zugriff im Browser oder wähle den Ort auf der Karte.'
@@ -89,7 +147,8 @@
     async function preloadPosition() {
         try {
             devicePosition = await getPosition();
-            if (!formPosition()) useStoredDevicePosition();
+            // A typed address has its own coordinates
+            if (!formPosition() && el('adresse').value.trim() === '') useStoredDevicePosition();
         } catch (error) { /* coordinates are optional */ }
     }
 
@@ -297,7 +356,7 @@
         if (item.has_street) fillText('adresse', 'Einsatzort', item.address);
         // Without a position the service may report 0, 0
         const located = item.latitude !== null && item.longitude !== null && (item.latitude !== 0 || item.longitude !== 0);
-        if (located && positionSource === 'user') {
+        if (located && (positionSource === 'user' || positionSource === 'gps')) {
             kept.push('Koordinaten');
         } else if (located) {
             setFormPosition(item.latitude, item.longitude, 'Aus der Mission übernommen.');
@@ -307,6 +366,7 @@
         }
         // Otherwise the address of the coordinates follows
         if (!item.has_street && positionSource !== 'mission') fillText('adresse', 'Einsatzort', item.address || item.location_comment);
+        if (!located && item.address && el('adresse').value === item.address) startFollowing();
         fillText('einsatznummer', 'Einsatznummer', item.number);
         showMission();
     }
@@ -345,8 +405,9 @@
             if (filled.einsatzart && input.value === filled.einsatzart.value) input.checked = false;
         });
         if (positionSource === 'mission') {
-            el('gps_lat').value = el('gps_lng').value = positionSource = '';
-            if (devicePosition) useStoredDevicePosition();
+            clearFormPosition();
+            if (el('adresse').value.trim() !== '') startFollowing();
+            else if (devicePosition) useStoredDevicePosition();
             else setPositionStatus('Noch keine Koordinaten (optional).');
             showLocationHint();
         }
@@ -439,10 +500,25 @@
 
     // ---- Form ----
     let isSubmitting = false;
+    let isWaiting = false;
 
     function onFormSubmit(event) {
         if (isSubmitting) {
             event.preventDefault(); // A double tap must not start two operations
+            return;
+        }
+        if (pendingAddress) {
+            // The coordinates of the address just typed are still missing, wait for them a moment
+            event.preventDefault();
+            if (isWaiting) return;
+            isWaiting = true;
+            const button = event.target.querySelector('button[type="submit"]');
+            Promise.race([pendingAddress, new Promise(resolve => setTimeout(resolve, 5000))]).then(() => {
+                addressRequest++; // too late now
+                pendingAddress = null;
+                isWaiting = false;
+                button.click();
+            });
             return;
         }
         isSubmitting = true;
@@ -450,6 +526,10 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         el('gps-btn').addEventListener('click', useDevicePosition);
+        el('adresse').addEventListener('change', () => {
+            startFollowing();
+            forgetReplaced();
+        });
         el('map-picker-open').addEventListener('click', openMapModal);
         el('map-modal-close').addEventListener('click', closeMapModal);
         el('map-modal-cancel').addEventListener('click', closeMapModal);
