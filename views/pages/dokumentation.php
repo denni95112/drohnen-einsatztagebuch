@@ -143,6 +143,7 @@ $e = function ($text): string {
 </head>
 <body<?= $einsatz_abgeschlossen ? '' : ' class="has-side"' ?> data-einsatz-id="<?= $einsatz_id ?>" data-dashboard-enabled="<?= $dashboardEnabled ? '1' : '0' ?>" data-start-day="<?= $startDay ?>" data-uavbos-mission="<?= $missionLinked ? $e($einsatz['uavbos_mission_id']) : '' ?>">
 <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
+<div class="columns">
 <main>
     <?php if (isset($_GET['standort_api'])): ?>
         <?php if ($_GET['standort_api'] === '1'): ?>
@@ -417,9 +418,21 @@ $e = function ($text): string {
     </div>
     <p class="visually-hidden" id="announcer" role="status"></p>
 </main>
+<?php if (!$einsatz_abgeschlossen): // Filled on wide screens, see dokumentation_side.js ?>
+<aside id="side-column" aria-label="Lage und Einsatzdaten"></aside>
+<nav class="side-bar" id="side-bar" aria-label="Rechte Seite">
+    <button type="button" id="side-toggle" aria-expanded="true" aria-controls="side-column"><i aria-hidden="true"></i><span>Einklappen</span></button>
+    <?php if ($uavBosActive): ?><button type="button" data-section="live"<?= $missionLinked ? '' : ' hidden' ?>><?= icon('map') ?><span>Lage</span></button><?php endif; ?>
+    <button type="button" data-section="streams"><?= icon('screen') ?><span>Streams</span></button>
+    <?php if ($uavBosActive): ?><button type="button" data-section="uavbos"><?= icon('drone') ?><span>UAV-BOS</span></button><?php endif; ?>
+    <button type="button" data-section="edit-operation"><?= icon('settings') ?><span>Einsatz</span></button>
+</nav>
+<?php endif; ?>
+</div>
 <?php include dirname(__DIR__) . '/layouts/footer.php'; ?>
 <?php if ($uavBosActive): ?><script src="<?= getVersionedAsset('js/live_map.js') ?>"></script><?php endif; ?>
 
+<?php if (!$einsatz_abgeschlossen): ?><script src="<?= getVersionedAsset('js/dokumentation_side.js') ?>"></script><?php endif; ?>
 <script src="<?= getVersionedAsset('js/dokumentation.js') ?>"></script>
 <?php if (!$einsatz_abgeschlossen): ?>
 <script src="<?= getVersionedAsset('js/streams.js') ?>"></script>

@@ -81,7 +81,7 @@
         el('streams-shared').checked = state.shared;
         el('streams-share').hidden = !streams.length;
         // Closed means nothing is loaded in the background
-        Streams.sync(el('streams-frames'), box.open ? streams.filter(stream => opened.has(stream.id)) : []);
+        Streams.sync(el('streams-frames'), box.open && !document.body.classList.contains('side-closed') ? streams.filter(stream => opened.has(stream.id)) : []);
         document.getElementById('log-area').classList.toggle('with-streams', box.open);
     }
 
@@ -122,6 +122,7 @@
     });
     el('streams-shared').addEventListener('change', event => change('share', { shared: event.target.checked }));
     box.addEventListener('toggle', render);
+    document.addEventListener('side-change', render);
     document.addEventListener('visibilitychange', refresh);
     setInterval(refresh, 60000);
     render();

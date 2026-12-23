@@ -1,24 +1,11 @@
 /* global Address */
-// Log page: correct type and place, and the place of the two edit sections on wide screens
+// Log page: correct type and place of the operation
 (function () {
     'use strict';
 
     const el = id => document.getElementById(id);
     const form = el('operation-form');
     if (!form) return;
-
-    // ---- On wide screens beside the log, otherwise below it. Moving keeps what was typed ----
-    const wide = window.matchMedia('(min-width: 1500px)');
-    const sections = [el('uavbos'), el('edit-operation')].filter(Boolean);
-    const side = document.querySelector('.side');
-    const below = document.createComment('edit sections');
-    sections[0].before(below);
-    const place = () => {
-        if (wide.matches) side.append(...sections);
-        else below.after(...sections);
-    };
-    place();
-    wide.addEventListener('change', place);
 
     // ---- Saving loads the page again: keep an entry that is not finished ----
     const entry = el('textEntry');

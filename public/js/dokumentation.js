@@ -529,7 +529,7 @@
         let weatherAt = Date.now();
         let liveError = '';
 
-        const liveShown = () => liveVisible && mission() !== '' && !ended;
+        const liveShown = () => liveVisible && mission() !== '' && !ended && !document.body.classList.contains('side-closed');
 
         // The outage is announced once, the regular updates never
         const showLiveNote = text => {
@@ -792,6 +792,12 @@
         // For the choice between several stations
         uavBos.addEventListener('toggle', () => {
             if (uavBos.open && station && !stations) loadStations().then(renderWeatherForm).catch(() => { /* switching off still works */ });
+        });
+
+        // Folded away nothing has to be loaded
+        document.addEventListener('side-change', () => {
+            renderLive();
+            if (liveShown()) refresh();
         });
 
         // Another device may have changed the settings

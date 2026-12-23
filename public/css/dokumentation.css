@@ -41,15 +41,28 @@
     :is(.with-live, .with-streams) .log-card { grid-column: 1; }
 }
 .side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
-/* Wide screens: own column beside the whole page. It stays in place while the log scrolls */
+/* Wide screens: own column beside the page, which can be folded away to a bar with icons */
+.side-bar { display: none; }
 @media (min-width: 1500px) {
-    .has-side { --side: max(400px, calc(100vw - var(--rail) - 1120px - 30px)); }
-    .has-side :is(main, .site-footer) { width: calc(100vw - var(--rail) - var(--side) - 30px); margin-right: 0; }
-    .has-side main { padding-right: 24px; }
-    .has-side .side { position: fixed; top: 0; right: 0; bottom: 0; width: calc(var(--side) + 30px); padding: 26px 30px 26px 0; overflow-y: auto; overscroll-behavior: contain; }
+    .has-side { padding-right: 78px; }
+    .has-side .columns { display: grid; grid-template-columns: minmax(780px, 1120px) minmax(400px, 1fr); }
+    .has-side main { width: 100%; padding-right: 0; }
+    /* It scrolls with the page and stops at its end, --side-top comes from the script */
+    .has-side .side { position: sticky; top: var(--side-top, 26px); margin: 26px 18px 36px 24px; }
     .has-side .side .number-form { grid-template-columns: minmax(0, 1fr) auto; }
-    .has-side #live-map { height: clamp(300px, 56vh, 900px); }
+    /* As high as possible without scrolling while the other sections are closed */
+    .has-side #live-map { height: clamp(300px, calc(100vh - 460px), 900px); }
     .has-side #streams-frames { grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
+    .has-side.side-closed .columns { grid-template-columns: minmax(0, 1fr); }
+    .has-side.side-closed main { max-width: none; padding-right: 24px; }
+    .side-closed #side-column { display: none; }
+
+    .side-bar { position: fixed; inset: 0 0 0 auto; z-index: 20; width: 78px; display: flex; flex-direction: column; gap: 6px; padding: 18px 6px; background: var(--surface); border-left: 1px solid var(--line); overflow-y: auto; scrollbar-width: none; }
+    .side-bar button { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 60px; padding: 4px 0; border: 0; border-radius: 8px; background: none; font-size: 13px; line-height: 1.2; font-weight: 500; }
+    .side-bar button:hover { background: var(--sunken); }
+    .side-bar button.open { background: var(--act-soft); color: var(--act); font-weight: 600; }
+    .side-bar i { width: 11px; height: 11px; margin: 5px; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+    .side-closed .side-bar i { transform: rotate(-135deg); }
 }
 .streams-list { display: grid; gap: 10px; padding: 0; list-style: none; }
 .streams-list:empty, #streams-frames:empty { display: none; }
@@ -96,11 +109,11 @@
     /* Battery without location next to it */
     .crew .field:nth-child(3):last-child { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
 }
-@media (min-width: 1500px) and (max-width: 1759px) {
-    .has-side .crew { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .has-side .crew select { padding-inline: 8px 4px; }
-    .has-side .crew .location { grid-column: auto; }
-    .has-side .crew .field:nth-child(3):last-child { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
+@media (min-width: 1500px) and (max-width: 1839px) {
+    .has-side:not(.side-closed) .crew { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .has-side:not(.side-closed) .crew select { padding-inline: 8px 4px; }
+    .has-side:not(.side-closed) .crew .location { grid-column: auto; }
+    .has-side:not(.side-closed) .crew .field:nth-child(3):last-child { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
 }
 @media (max-width: 600px) {
     .operation { padding: 14px 16px; }
