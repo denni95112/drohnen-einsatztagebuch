@@ -89,7 +89,7 @@ Typisch sind die Meldung „View file not found“, eine leere Seite oder Fehler
 
 ### Optionale UAV-BOS-Anbindung
 
-Einrichten unter „Verwaltung“ → „Verbindung zu UAV-BOS“. Benötigte Rechte des API-Keys: `missions:read`, `missions:export`, `devices:read`, `telemetry:read`, `flightbooks:read`. Im laufenden Einsatz lässt sich dann eine Mission auswählen. Solange die Seite offen ist, werden die Flughöhen jede Minute abgefragt und Änderungen ab 1 m protokolliert. Mit einem LocationIQ-Key enthält das PDF zusätzlich eine Karte der Flugroute; die Route wird dafür an LocationIQ übertragen. Anleitung: [UAV-BOS](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/UAV-BOS).
+Einrichten unter „Verwaltung“ → „Verbindung zu UAV-BOS“. Benötigte Rechte des API-Keys: `missions:read`, `missions:export`, `devices:read`, `telemetry:read`, `flightbooks:read`. Im laufenden Einsatz lässt sich dann eine Mission auswählen. Solange die Seite offen ist, werden die Flughöhen jede Minute abgefragt und Änderungen ab 1 m protokolliert. Mit einem LocationIQ-Key enthält das PDF zusätzlich eine Karte der Flugroute; LocationIQ erfährt dafür nur den Kartenausschnitt, nicht die Flugwege. Anleitung: [UAV-BOS](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/UAV-BOS).
 
 ---
 

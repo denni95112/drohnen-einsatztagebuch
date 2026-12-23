@@ -237,7 +237,7 @@ class PDFService {
         $html .= '<h3>Flugroute</h3>';
         if (!empty($data['route_map'])) {
             $html .= '<img src="' . $escape($data['route_map']) . '" alt="UAV-BOS Flugroute" style="width: 100%; max-width: 800px; height: auto;">';
-            $html .= '<p style="font-size: 9px;">Kartendaten © OpenStreetMap-Mitwirkende · <a href="https://locationiq.com">Search by LocationIQ.com</a></p>';
+            $html .= '<p style="font-size: 9px;">Grün: Beginn, rot: Ende je Drohne. Lücken: keine Positionsdaten. Kartendaten © OpenStreetMap-Mitwirkende · <a href="https://locationiq.com">Search by LocationIQ.com</a></p>';
         } elseif (!empty($data['route_error_details'])) {
             $html .= '<p>Flugroute konnte nicht geladen werden.<br><strong>Details:</strong> '
                 . $escape($data['route_error_details']) . '</p>';

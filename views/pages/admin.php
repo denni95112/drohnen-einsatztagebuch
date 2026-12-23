@@ -769,7 +769,7 @@ $savedKey = ' placeholder="••••••••••••••••"';
             <div class="field">
                 <label for="locationiq_api_key">LocationIQ-Key für die Karte im PDF (optional)</label>
                 <input type="password" id="locationiq_api_key" name="locationiq_api_key" autocomplete="off"<?= $locationIqSet ? $savedKey : '' ?> aria-describedby="locationiq-hint">
-                <p class="hint" id="locationiq-hint"><?= $locationIqSet ? 'Ein Key ist gespeichert. Leer lassen, um ihn zu behalten.' : 'Ohne Key enthält das PDF keine Karte. Mit Key wird die Flugroute an LocationIQ übertragen.' ?></p>
+                <p class="hint" id="locationiq-hint"><?= $locationIqSet ? 'Ein Key ist gespeichert. Leer lassen, um ihn zu behalten.' : 'Ohne Key enthält das PDF keine Karte. Mit Key ruft die App den Kartenausschnitt bei LocationIQ ab, die Flugwege selbst werden nicht übertragen.' ?></p>
             </div>
             <div class="actions">
                 <button type="submit" name="save_uavbos_api" class="btn">Verbindung speichern</button>

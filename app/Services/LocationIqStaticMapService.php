@@ -4,15 +4,17 @@ namespace App\Services;
 use App\Utils\HttpTransport;
 
 /**
- * Renders UAV-BOS GeoJSON tracks through LocationIQ Static Maps for dompdf.
+ * Draws UAV-BOS GeoJSON tracks on a map of LocationIQ Static Maps for dompdf.
+ *
+ * LocationIQ only gets the map section, not the tracks. It would also draw just one line per map.
  */
 class LocationIqStaticMapService {
-    private const MAX_POINTS_PER_LINE = 120;
     private const MAX_IMAGE_BYTES = 8_000_000;
     private const IMAGE_WIDTH = 800;
     private const IMAGE_HEIGHT = 420;
     private const ENDPOINT_JUMP_CHECK_POINTS = 200;
     private const ENDPOINT_JUMP_THRESHOLD_M = 100.0;
+    private const OVERLAY_SCALE = 3;
     private static $lastError = null;
 
     /**
@@ -23,6 +25,10 @@ class LocationIqStaticMapService {
         $key = self::getApiKey();
         if ($key === null) {
             self::$lastError = 'LocationIQ API-Key fehlt.';
+            return null;
+        }
+        if (!function_exists('imagecreatefromstring')) {
+            self::$lastError = 'Die PHP-Erweiterung "gd" fehlt.';
             return null;
         }
 
@@ -40,22 +46,7 @@ class LocationIqStaticMapService {
             'size=' . self::IMAGE_WIDTH . 'x' . self::IMAGE_HEIGHT,
             'format=png',
             'maptype=streets',
-            'linejoin=round',
-            'linecap=round',
         ];
-        foreach ($lines as $line) {
-            $encoded = self::encodePolyline(self::reduceLine($line));
-            if ($encoded !== '') {
-                $query[] = 'path=' . rawurlencode('color:0x1565c0|weight:3|enc:' . $encoded);
-            }
-        }
-
-        $start = $lines[0][0];
-        $lastLine = $lines[count($lines) - 1];
-        $end = $lastLine[count($lastLine) - 1];
-        $query[] = 'markers=' . rawurlencode('icon:large-green-cutout|' . $start[1] . ',' . $start[0]);
-        $query[] = 'markers=' . rawurlencode('icon:large-red-cutout|' . $end[1] . ',' . $end[0]);
-
         $result = HttpTransport::request(
             'https://maps.locationiq.com/v3/staticmap?' . implode('&', $query),
             'GET',
@@ -80,7 +71,12 @@ class LocationIqStaticMapService {
             self::$lastError = 'LocationIQ lieferte keine gültige PNG-Karte.';
             return null;
         }
-        return 'data:image/png;base64,' . base64_encode($result['body']);
+        $image = self::drawLines($result['body'], $lines, $centerLatitude, $centerLongitude, $zoom);
+        if ($image === null) {
+            self::$lastError = 'Die Flugwege konnten nicht auf die Karte gezeichnet werden.';
+            return null;
+        }
+        return 'data:image/png;base64,' . base64_encode($image);
     }
 
     public static function isConfigured(): bool {
@@ -212,63 +208,92 @@ class LocationIqStaticMapService {
         $maxLongitude = max($longitudes);
         $minLatitude = min($latitudes);
         $maxLatitude = max($latitudes);
-        $centerLatitude = ($minLatitude + $maxLatitude) / 2;
-        $centerLongitude = ($minLongitude + $maxLongitude) / 2;
+        // Rounded like in the request, so that lines and map match
+        $centerLatitude = round(($minLatitude + $maxLatitude) / 2, 6);
+        $centerLongitude = round(($minLongitude + $maxLongitude) / 2, 6);
 
         $longitudeFraction = max(($maxLongitude - $minLongitude) / 360, 0.00001);
-        $mercator = static function (float $latitude): float {
-            return log(tan(M_PI / 4 + deg2rad($latitude) / 2)) / M_PI;
-        };
-        $latitudeFraction = max(abs($mercator($maxLatitude) - $mercator($minLatitude)) / 2, 0.00001);
+        $latitudeFraction = max(abs(self::mercator($maxLatitude) - self::mercator($minLatitude)) / 2, 0.00001);
         $scale = min(self::IMAGE_WIDTH * 0.85 / (256 * $longitudeFraction), self::IMAGE_HEIGHT * 0.85 / (256 * $latitudeFraction));
         $zoom = (int) floor(log($scale, 2));
         return [$centerLatitude, $centerLongitude, max(1, min(18, $zoom))];
     }
 
     /**
-     * @param array<int, array{0: float, 1: float}> $line
-     * @return array<int, array{0: float, 1: float}>
+     * Draw all lines with a green start and a red end point.
+     *
+     * @param array<int, array<int, array{0: float, 1: float}>> $lines
      */
-    private static function reduceLine(array $line): array {
-        if (count($line) <= self::MAX_POINTS_PER_LINE) {
-            return $line;
+    private static function drawLines(string $png, array $lines, float $centerLatitude, float $centerLongitude, int $zoom): ?string {
+        $map = @imagecreatefromstring($png);
+        if ($map === false) {
+            return null;
         }
-        $result = [];
-        $step = (count($line) - 1) / (self::MAX_POINTS_PER_LINE - 1);
-        for ($i = 0; $i < self::MAX_POINTS_PER_LINE; $i++) {
-            $result[] = $line[(int) round($i * $step)];
+        imagepalettetotruecolor($map);
+        $width = imagesx($map);
+        $height = imagesy($map);
+
+        // Drawn larger and scaled down, because GD does not smooth thick lines
+        $scale = self::OVERLAY_SCALE;
+        $overlay = imagecreatetruecolor($width * $scale, $height * $scale);
+        imagealphablending($overlay, false);
+        imagefill($overlay, 0, 0, imagecolorallocatealpha($overlay, 255, 255, 255, 127));
+
+        // Web Mercator, the same projection as the map tiles (256 px per tile)
+        $worldSize = 256 * (2 ** $zoom);
+        $centerY = self::mercator($centerLatitude);
+        $toPixel = static function (array $point) use ($scale, $width, $height, $worldSize, $centerLongitude, $centerY): array {
+            return [
+                (int) round($scale * ($width / 2 + ($point[0] - $centerLongitude) / 360 * $worldSize)),
+                (int) round($scale * ($height / 2 - (self::mercator($point[1]) - $centerY) / 2 * $worldSize)),
+            ];
+        };
+
+        $blue = imagecolorallocate($overlay, 21, 101, 192);
+        $white = imagecolorallocate($overlay, 255, 255, 255);
+        $thickness = 3 * $scale;
+        imagesetthickness($overlay, $thickness);
+        foreach ($lines as $line) {
+            $previous = null;
+            $previousPoint = null;
+            foreach ($line as $point) {
+                $pixel = $toPixel($point);
+                if ($pixel === $previous) {
+                    $previousPoint = $point;
+                    continue;
+                }
+                // A long jump is missing data, not a flight in a straight line
+                if ($previous !== null && self::distanceMeters($previousPoint, $point) <= self::ENDPOINT_JUMP_THRESHOLD_M) {
+                    imageline($overlay, $previous[0], $previous[1], $pixel[0], $pixel[1], $blue);
+                }
+                imagefilledellipse($overlay, $pixel[0], $pixel[1], $thickness, $thickness, $blue);
+                $previous = $pixel;
+                $previousPoint = $point;
+            }
         }
-        return $result;
+        foreach ([[46, 125, 50, true], [198, 40, 40, false]] as [$red, $green, $blueValue, $isStart]) {
+            $color = imagecolorallocate($overlay, $red, $green, $blueValue);
+            foreach ($lines as $line) {
+                [$x, $y] = $toPixel($isStart ? $line[0] : $line[count($line) - 1]);
+                $size = ($isStart ? 14 : 10) * $scale; // both stay visible at the same place
+                imagefilledellipse($overlay, $x, $y, $size + 3 * $scale, $size + 3 * $scale, $white);
+                imagefilledellipse($overlay, $x, $y, $size, $size, $color);
+            }
+        }
+
+        imagealphablending($map, true);
+        imagecopyresampled($map, $overlay, 0, 0, 0, 0, $width, $height, $width * $scale, $height * $scale);
+        ob_start();
+        $written = imagepng($map);
+        $image = (string) ob_get_clean();
+        return $written && $image !== '' ? $image : null;
     }
 
     /**
-     * @param array<int, array{0: float, 1: float}> $line
+     * Web Mercator latitude, -1 to 1
      */
-    private static function encodePolyline(array $line): string {
-        $result = '';
-        $lastLatitude = 0;
-        $lastLongitude = 0;
-        foreach ($line as [$longitude, $latitude]) {
-            $latitude = (int) round($latitude * 1e5);
-            $longitude = (int) round($longitude * 1e5);
-            $result .= self::encodeSigned($latitude - $lastLatitude) . self::encodeSigned($longitude - $lastLongitude);
-            $lastLatitude = $latitude;
-            $lastLongitude = $longitude;
-        }
-        return $result;
-    }
-
-    private static function encodeSigned(int $value): string {
-        $value <<= 1;
-        if ($value < 0) {
-            $value = ~$value;
-        }
-        $encoded = '';
-        while ($value >= 0x20) {
-            $encoded .= chr((0x20 | ($value & 0x1f)) + 63);
-            $value >>= 5;
-        }
-        return $encoded . chr($value + 63);
+    private static function mercator(float $latitude): float {
+        return log(tan(M_PI / 4 + deg2rad($latitude) / 2)) / M_PI;
     }
 
     private static function shorten(string $message): string {
