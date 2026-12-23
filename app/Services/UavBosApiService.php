@@ -112,7 +112,14 @@ class UavBosApiService {
         if ($missing !== []) {
             return ['success' => false, 'error' => 'Der API-Key ist gültig, ihm fehlen aber Rechte: ' . implode(', ', $missing) . '.'];
         }
-        return ['success' => true, 'message' => 'Verbindung erfolgreich. Der API-Key hat alle nötigen Rechte.'];
+        // Weather is optional, so a missing scope is no error
+        $weatherUrl = $url . '/v1/weather-stations?limit=1';
+        $weather = HttpTransport::request($weatherUrl, 'GET', [
+            'X-API-Key: ' . $token,
+            'Accept: application/json',
+        ], null, 15, HttpTransport::isLocalDevUrl($weatherUrl));
+        return ['success' => true, 'message' => 'Verbindung erfolgreich. Der API-Key hat alle nötigen Rechte.'
+            . ($weather['http_code'] === 403 ? ' Für Wetterdaten fehlt noch das Recht weather:read.' : '')];
     }
 
     /**
@@ -295,6 +302,29 @@ class UavBosApiService {
             return strcmp((string) ($left['started_at'] ?? ''), (string) ($right['started_at'] ?? ''));
         });
         return array_values($flightbooks);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public static function getWeatherStations(): array {
+        return self::listAll('weather-stations');
+    }
+
+    /**
+     * Newest reading first
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function getWeatherReadings(string $stationId, int $limit = 1, ?string $start = null, ?string $end = null): array {
+        $response = self::request('weather-stations/' . rawurlencode($stationId) . '/readings', array_filter([
+            'start' => $start,
+            'end' => $end,
+            'limit' => $limit,
+        ], static function ($value): bool {
+            return $value !== null;
+        }));
+        return is_array($response['data']) ? array_values(array_filter($response['data'], 'is_array')) : [];
     }
 
     /**

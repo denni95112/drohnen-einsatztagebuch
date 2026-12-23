@@ -133,6 +133,13 @@ class Einsatz extends BaseModel {
     }
     
     /**
+     * Get the newest operation that is still running
+     */
+    public function getRunning() {
+        return $this->db->query("SELECT * FROM einsatz WHERE endzeit IS NULL OR endzeit = '' ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    }
+    
+    /**
      * Get last operation ID
      */
     public function getLastId() {

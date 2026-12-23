@@ -90,6 +90,9 @@ class Database {
         )");
         
         $this->addColumnIfMissing('einsatz', 'uavbos_mission_id', 'TEXT DEFAULT NULL');
+        // Per operation: show the live map on the page of the log, use a weather station
+        $this->addColumnIfMissing('einsatz', 'live_visible', 'INTEGER NOT NULL DEFAULT 1');
+        $this->addColumnIfMissing('einsatz', 'weather_station_id', 'TEXT DEFAULT NULL');
         
         $this->db->exec("CREATE TABLE IF NOT EXISTS einsatz_personal (
             einsatz_id INTEGER,
@@ -117,6 +120,13 @@ class Database {
             last_height_m REAL NOT NULL,
             last_recorded_at TEXT NOT NULL,
             PRIMARY KEY (einsatz_id, device_id)
+        )");
+        
+        // Answers of UAV-BOS, shared by all viewers
+        $this->db->exec("CREATE TABLE IF NOT EXISTS uavbos_cache (
+            cache_key TEXT PRIMARY KEY,
+            value TEXT DEFAULT NULL,
+            fetched_at INTEGER NOT NULL
         )");
         
         // Development versions created these tables with other columns. They only hold
