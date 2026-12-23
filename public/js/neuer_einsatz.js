@@ -38,16 +38,29 @@
         return el('gps_lat').value === lat.toFixed(6) && el('gps_lng').value === lng.toFixed(6);
     }
 
+    // "Seeweg 14, 38300 Musterstadt" instead of the long name with district, state and country
+    function shortAddress(data) {
+        const parts = data.address || {};
+        const road = parts.road || parts.square || parts.pedestrian || parts.footway || parts.path || parts.track || parts.cycleway;
+        const town = parts.city || parts.town || parts.village || parts.municipality || parts.hamlet;
+        if (!road || !town) return data.display_name;
+        return `${[road, parts.house_number].filter(Boolean).join(' ')}, ${[parts.postcode, town].filter(Boolean).join(' ')}`;
+    }
+
     async function lookUpAddress(lat, lng) {
         const typed = el('adresse').value;
+        const abort = new AbortController();
+        const timer = setTimeout(() => abort.abort(), 10000);
         try {
-            const response = await fetch(`${NOMINATIM}reverse?format=json&lat=${lat}&lon=${lng}`);
+            const response = await fetch(`${NOMINATIM}reverse?format=json&addressdetails=1&accept-language=de&lat=${lat}&lon=${lng}`, { signal: abort.signal });
             const data = await response.json();
             if (!data.display_name) throw new Error('no address');
             // Do not overwrite what was typed while waiting
-            if (el('adresse').value === typed && isFormPosition(lat, lng)) el('adresse').value = data.display_name;
+            if (el('adresse').value === typed && isFormPosition(lat, lng)) el('adresse').value = shortAddress(data);
         } catch (error) {
             if (isFormPosition(lat, lng)) setFormPosition(lat, lng, 'Die Adresse dazu war nicht abrufbar, bitte trag sie ein.');
+        } finally {
+            clearTimeout(timer);
         }
     }
 
@@ -288,7 +301,7 @@
         } else if (wanted && checked !== wanted) {
             kept.push('Art des Einsatzes');
         }
-        fillText('adresse', 'Einsatzort', item.address || item.location_comment);
+        if (item.has_street) fillText('adresse', 'Einsatzort', item.address);
         // Without a position the service may report 0, 0
         const located = item.latitude !== null && item.longitude !== null && (item.latitude !== 0 || item.longitude !== 0);
         if (located && positionSource === 'user') {
@@ -299,6 +312,8 @@
             filled.position = { label: 'Koordinaten' };
             if (el('adresse').value.trim() === '') lookUpMissionAddress(item);
         }
+        // Otherwise the address of the coordinates follows
+        if (!item.has_street && positionSource !== 'mission') fillText('adresse', 'Einsatzort', item.address || item.location_comment);
         fillText('einsatznummer', 'Einsatznummer', item.number);
         showMission();
     }
@@ -314,9 +329,17 @@
     }
 
     async function lookUpMissionAddress(item) {
+        const input = el('adresse');
+        input.dataset.placeholder = input.dataset.placeholder || input.placeholder;
+        input.placeholder = 'Adresse wird ermittelt…';
         await lookUpAddress(item.latitude, item.longitude);
-        const address = el('adresse').value;
-        if (mission !== item || positionSource !== 'mission' || address === '') return;
+        // Another mission may be waiting for its address
+        if (mission === item || mission === null) input.placeholder = input.dataset.placeholder;
+        if (mission !== item || positionSource !== 'mission') return;
+        // The note of the mission is often no place, so it is only used without an address
+        if (input.value === '') input.value = item.address || item.location_comment;
+        const address = input.value;
+        if (address === '') return;
         filled.adresse = { label: 'Einsatzort', value: address };
         showMission();
     }
