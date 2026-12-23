@@ -47,6 +47,8 @@ class UavBosController extends BaseController {
                     trim((string) ($mission['street'] ?? '')),
                     trim(($mission['postal_code'] ?? '') . ' ' . ($mission['city'] ?? ''))
                 ])),
+                // Without a street it is only a town, then the coordinates are more precise
+                'has_street' => trim((string) ($mission['street'] ?? '')) !== '',
                 'location_comment' => trim((string) ($mission['location_comment'] ?? '')),
                 'latitude' => is_numeric($mission['latitude'] ?? null) ? (float) $mission['latitude'] : null,
                 'longitude' => is_numeric($mission['longitude'] ?? null) ? (float) $mission['longitude'] : null,
