@@ -73,7 +73,7 @@ Weitere Bilder stehen bei den jeweiligen Seiten im [Wiki](https://github.com/den
 Als Admin unter „Verwaltung“ das Update-Tool öffnen. Ablauf und manuelles Update: [Updates](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Updates).
 
 > [!WARNING]
-> **Update von Version 1.1.4 oder älter:** Der alte Updater löscht die Datenbank, wenn sie im Programmordner liegt (z. B. `einsatzbuch.db`), und die `.htaccess`. Vor dem Update die Datenbank herunterladen und die Datei `updater/updater.php` auf dem Server durch die aus dem [neuen Release](https://github.com/denni95112/drohnen-einsatztagebuch/releases/latest) ersetzen.
+> **Update von Version 1.1.5 oder älter:** Vorher die Datenbank herunterladen und die Datei `updater/updater.php` auf dem Server durch die aus dem [neuen Release](https://github.com/denni95112/drohnen-einsatztagebuch/releases/latest) ersetzen. Der Updater bis 1.1.4 löscht eine Datenbank im Programmordner (z. B. `einsatzbuch.db`), der von 1.1.5 löscht Programmdateien, wenn das Release nicht vollständig entpackt wurde.
 
 ### Optionale UAV-BOS-Anbindung
 
