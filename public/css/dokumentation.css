@@ -35,12 +35,21 @@
 
 /* Entry, live situation, log. With enough width the live situation stands beside the other two */
 .log-area { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-@media (min-width: 1150px) {
+@media (min-width: 1150px) and (max-width: 1499px) {
     .log-area:is(.with-live, .with-streams) { grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto 1fr; align-items: start; }
     :is(.with-live, .with-streams) .side { grid-area: 1 / 2 / span 2; }
     :is(.with-live, .with-streams) .log-card { grid-column: 1; }
 }
 .side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
+/* Wide screens: own column beside the whole page. It stays in place while the log scrolls */
+@media (min-width: 1500px) {
+    .has-side { --side: max(400px, calc(100vw - var(--rail) - 1120px - 30px)); }
+    .has-side :is(main, .site-footer) { width: calc(100vw - var(--rail) - var(--side) - 30px); margin-right: 0; }
+    .has-side main { padding-right: 24px; }
+    .has-side .side { position: fixed; top: 0; right: 0; bottom: 0; width: calc(var(--side) + 30px); padding: 26px 30px 26px 0; overflow-y: auto; overscroll-behavior: contain; }
+    .has-side #live-map { height: clamp(300px, 56vh, 900px); }
+    .has-side #streams-frames { grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
+}
 .streams-list { display: grid; gap: 10px; padding: 0; list-style: none; }
 .streams-list:empty, #streams-frames:empty { display: none; }
 .streams-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
@@ -84,6 +93,12 @@
     .crew .location { grid-column: auto; }
     /* Battery without location next to it */
     .crew .field:nth-child(3):last-child { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
+}
+@media (min-width: 1500px) and (max-width: 1759px) {
+    .has-side .crew { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .has-side .crew select { padding-inline: 8px 4px; }
+    .has-side .crew .location { grid-column: auto; }
+    .has-side .crew .field:nth-child(3):last-child { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
 }
 @media (max-width: 600px) {
     .operation { padding: 14px 16px; }
