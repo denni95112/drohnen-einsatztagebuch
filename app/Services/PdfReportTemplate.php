@@ -48,15 +48,16 @@ class PdfReportTemplate {
         $canvas = $dompdf->getCanvas();
         $gray = [0.32, 0.39, 0.44];
         $y = $canvas->get_height() - 36;
-        $left = implode('  ·  ', array_filter([
-            'Einsatzbericht ' . ($einsatz['einsatznummer'] ?? ''),
-            trim((string) ($config['navigation_title'] ?? '')),
-            'erstellt am ' . date('d.m.Y, H:i') . ' Uhr',
-        ]));
-        $canvas->page_text(48, $y, $left, $font, 8, $gray);
         // The placeholders are wider than the numbers, so measure a typical text
         $width = $metrics->getTextWidth('Seite 10 von 10', $font, 8);
         $canvas->page_text($canvas->get_width() - 48 - $width, $y, 'Seite {PAGE_NUM} von {PAGE_COUNT}', $font, 8, $gray);
+
+        $parts = ['Einsatzbericht ' . ($einsatz['einsatznummer'] ?? ''), 'erstellt am ' . date('d.m.Y, H:i') . ' Uhr'];
+        $unit = trim((string) ($config['navigation_title'] ?? ''));
+        $withUnit = implode('  ·  ', array_filter([$parts[0], $unit, $parts[1]]));
+        // A long name of the unit must not run into the page number, it is also in the header
+        $fits = $metrics->getTextWidth($withUnit, $font, 8) < $canvas->get_width() - 2 * 48 - $width - 12;
+        $canvas->page_text(48, $y, $fits ? $withUnit : implode('  ·  ', $parts), $font, 8, $gray);
     }
 
     private static function css(bool $useAppFont): string {
@@ -76,9 +77,10 @@ h3 { font-size: 10.5pt; margin: 14pt 0 4pt; page-break-after: avoid; }
 p { margin: 0 0 6pt; }
 table { width: 100%; border-collapse: collapse; }
 td, th { text-align: left; vertical-align: top; }
+h1, p, td, .place, .keyword { overflow-wrap: anywhere; }
 .muted { color: #526470; }
 .kind { color: #005387; font-weight: bold; font-size: 9.5pt; }
-.place { font-size: 12pt; }
+.place, .keyword { font-size: 12pt; }
 .head { border-bottom: 2pt solid #005387; }
 .head td { padding-bottom: 11pt; vertical-align: middle; }
 .head .logo { width: 120pt; text-align: right; }
@@ -92,6 +94,7 @@ td, th { text-align: left; vertical-align: top; }
 .list td { padding: 5pt 7pt; border-bottom: .5pt solid #D3DADF; }
 .list tr { page-break-inside: avoid; }
 .list .number { text-align: right; white-space: nowrap; }
+.list .date { white-space: nowrap; }
 .list .time { white-space: nowrap; font-weight: bold; }
 .list .day td { background: #F4F6F8; font-weight: bold; font-size: 9pt; page-break-after: avoid; }
 .list .total td { font-weight: bold; border-bottom: none; }
@@ -188,8 +191,11 @@ CSS;
         if (empty($mission['ended_at']) || ($mission['status'] ?? null) === 'active') {
             $html .= '<p class="notice">Die Mission lief beim Erstellen noch, die Daten sind vorläufig.</p>';
         }
+        // Keywords can be long, so they get the full width
+        if (trim((string) ($mission['keyword'] ?? '')) !== '') {
+            $html .= '<div class="keyword">' . self::e($mission['keyword']) . '</div>';
+        }
         $html .= self::facts([
-            'Stichwort' => $mission['keyword'] ?? '',
             'Status' => self::translate($mission['status'] ?? null),
             'Priorität' => self::translate($mission['priority'] ?? null),
             'Flugzeit gesamt' => $data['flightbooks'] === [] ? '' : self::duration((int) $data['total_duration_minutes']),
@@ -255,7 +261,7 @@ CSS;
             $start = self::local($flight['started_at'] ?? null);
             $end = self::local($flight['ended_at'] ?? null);
             $nextDay = $start && $end && $start->format('Ymd') !== $end->format('Ymd');
-            $html .= '<tr><td>' . ($start ? $start->format('d.m.Y') : '–') . '</td><td class="time">' . ($start ? $start->format('H:i') : '–') . '</td>'
+            $html .= '<tr><td class="date">' . ($start ? $start->format('d.m.Y') : '–') . '</td><td class="time">' . ($start ? $start->format('H:i') : '–') . '</td>'
                 . '<td class="time">' . ($end ? $end->format($nextDay ? 'd.m. H:i' : 'H:i') : '–') . '</td>'
                 . '<td class="number">' . self::duration((int) ($flight['duration_minutes'] ?? 0)) . '</td>'
                 . '<td>' . self::e(($flight['device']['name'] ?? null) ?: '–') . '</td><td>' . self::e(($flight['pilot']['name'] ?? null) ?: '–') . '</td>'
