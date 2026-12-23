@@ -15,6 +15,7 @@ $changelog = [
             'Kurz nach einem Update konnten gleichzeitige Aufrufe einen Datenbankfehler zeigen',
         ],
         'new_features' => [
+            'Laufender Einsatz: Art und Ort lassen sich korrigieren, jede Änderung steht im Protokoll',
             'Neuer Einsatz: Koordinaten werden in eine kurze Adresse umgewandelt (Straße, Ort)',
             'Beta-Updates: in der Verwaltung wählbar, ob auch Beta-Versionen als Update angeboten werden (Standard aus)',
             'Neuer Einsatz: laufende UAV-BOS-Mission antippen, Art, Ort, Koordinaten und Einsatznummer werden übernommen',

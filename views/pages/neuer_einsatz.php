@@ -106,7 +106,7 @@ $personal = DashboardApiService::getSelectablePersonal($personalModel);
 usort($personal, function ($a, $b) {
     return strcmp((string)$a['vorname'], (string)$b['vorname']) ?: strcmp((string)$a['nachname'], (string)$b['nachname']);
 });
-$einsatzarten = ["Personensuche", "Brandeinsatz", "Erkundung", "Öl auf Gewässer", "Ölspur", "sonst. TH", "Übung"];
+$einsatzarten = \App\Models\Einsatz::ARTEN;
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -124,6 +124,7 @@ $einsatzarten = ["Personensuche", "Brandeinsatz", "Erkundung", "Öl auf Gewässe
             uavBos: <?= $uavBosEnabled ? 'true' : 'false' ?>
         };
     </script>
+    <script src="<?= getVersionedAsset('js/address.js') ?>" defer></script>
     <script src="<?= getVersionedAsset('js/neuer_einsatz.js') ?>" defer></script>
 </head>
 <body>

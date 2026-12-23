@@ -1,4 +1,4 @@
-/* global L */
+/* global L, Address */
 // New operation: position by GPS or map. Coordinates only reach the form when they are really chosen.
 
 (function () {
@@ -38,29 +38,14 @@
         return el('gps_lat').value === lat.toFixed(6) && el('gps_lng').value === lng.toFixed(6);
     }
 
-    // "Seeweg 14, 38300 Musterstadt" instead of the long name with district, state and country
-    function shortAddress(data) {
-        const parts = data.address || {};
-        const road = parts.road || parts.square || parts.pedestrian || parts.footway || parts.path || parts.track || parts.cycleway;
-        const town = parts.city || parts.town || parts.village || parts.municipality || parts.hamlet;
-        if (!road || !town) return data.display_name;
-        return `${[road, parts.house_number].filter(Boolean).join(' ')}, ${[parts.postcode, town].filter(Boolean).join(' ')}`;
-    }
-
     async function lookUpAddress(lat, lng) {
         const typed = el('adresse').value;
-        const abort = new AbortController();
-        const timer = setTimeout(() => abort.abort(), 10000);
         try {
-            const response = await fetch(`${NOMINATIM}reverse?format=json&addressdetails=1&accept-language=de&lat=${lat}&lon=${lng}`, { signal: abort.signal });
-            const data = await response.json();
-            if (!data.display_name) throw new Error('no address');
+            const address = await Address.reverse(lat, lng);
             // Do not overwrite what was typed while waiting
-            if (el('adresse').value === typed && isFormPosition(lat, lng)) el('adresse').value = shortAddress(data);
+            if (el('adresse').value === typed && isFormPosition(lat, lng)) el('adresse').value = address;
         } catch (error) {
             if (isFormPosition(lat, lng)) setFormPosition(lat, lng, 'Die Adresse dazu war nicht abrufbar, bitte trag sie ein.');
-        } finally {
-            clearTimeout(timer);
         }
     }
 

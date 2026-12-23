@@ -8,6 +8,8 @@ use PDO;
  * Einsatz (Operation) model
  */
 class Einsatz extends BaseModel {
+    public const ARTEN = ['Personensuche', 'Brandeinsatz', 'Erkundung', 'Öl auf Gewässer', 'Ölspur', 'sonst. TH', 'Übung'];
+    
     protected $table = 'einsatz';
     
     /**
@@ -130,6 +132,43 @@ class Einsatz extends BaseModel {
         }
         
         return true;
+    }
+    
+    /**
+     * Correct type, address and position of a running operation. Every change is written into the log.
+     *
+     * @param array{0: string, 1: string}|null $position Latitude and longitude or null to keep them
+     */
+    public function correct(int $id, string $einsatzart, string $adresse, ?array $position): void {
+        $this->db->exec('BEGIN IMMEDIATE');
+        try {
+            $old = $this->getWithPersonal($id);
+            if ($old && empty($old['endzeit'])) {
+                $entries = [];
+                if ($einsatzart !== $old['einsatzart']) {
+                    $entries[] = "Einsatzart geändert von „{$old['einsatzart']}“ in „{$einsatzart}“";
+                }
+                if ($adresse !== $old['adresse']) {
+                    $entries[] = "Einsatzort geändert von „{$old['adresse']}“ in „{$adresse}“";
+                }
+                $data = ['einsatzart' => $einsatzart, 'adresse' => $adresse];
+                if ($position !== null && ($position[0] !== (string)$old['gps_lat'] || $position[1] !== (string)$old['gps_lng'])) {
+                    [$data['gps_lat'], $data['gps_lng']] = $position;
+                    $before = (string)$old['gps_lat'] !== '' ? "von {$old['gps_lat']}, {$old['gps_lng']} in " : 'in ';
+                    $entries[] = "Koordinaten geändert {$before}{$position[0]}, {$position[1]}";
+                }
+                if ($entries !== []) {
+                    $this->update($id, $data);
+                    foreach ($entries as $entry) {
+                        (new Dokumentation())->addEntry($id, $entry);
+                    }
+                }
+            }
+            $this->db->exec('COMMIT');
+        } catch (\Throwable $e) {
+            $this->db->exec('ROLLBACK');
+            throw $e;
+        }
     }
     
     /**
