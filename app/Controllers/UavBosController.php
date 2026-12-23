@@ -114,10 +114,11 @@ class UavBosController extends BaseController {
             foreach (UavBosApiService::getMissionDrones($einsatz['uavbos_mission_id']) as $missionDevice) {
                 $deviceId = (string) ($missionDevice['device']['id'] ?? '');
                 $sample = $deviceId !== '' ? UavBosApiService::getLatestTelemetry($deviceId) : null;
-                if (is_numeric($sample['altitude']['height_m'] ?? null)) {
+                $height = UavBosApiService::getHeight($sample);
+                if ($height !== null) {
                     $samples[$deviceId] = [
                         'name' => trim((string) ($missionDevice['name'] ?? $missionDevice['device']['name'] ?? 'Drohne')),
-                        'height' => (float) $sample['altitude']['height_m'],
+                        'height' => $height,
                         'recorded_at' => (string) ($sample['recorded_at'] ?? '')
                     ];
                 }

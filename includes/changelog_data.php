@@ -14,6 +14,7 @@ $changelog = [
             'Lese-Modus: Link und QR-Code gelten nur noch, bis der Einsatz abgeschlossen ist. Danach ist das Protokoll nur mit Anmeldung lesbar',
         ],
         'bugfixes' => [
+            'UAV-BOS: Flughöhen im Protokoll, im PDF und in der Live-Lage waren rund 43 m zu hoch (Höhe über dem Ellipsoid). Jetzt ist es die Höhe über dem Startpunkt. Bereits gespeicherte Einträge ändern sich nicht',
             'Kurz nach einem Update konnten gleichzeitige Aufrufe einen Datenbankfehler zeigen',
         ],
         'new_features' => [

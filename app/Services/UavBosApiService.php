@@ -382,6 +382,24 @@ class UavBosApiService {
         return $geoJson;
     }
 
+    /**
+     * Height above the take-off point in metres.
+     *
+     * UAV-BOS documents "height_m" as this height, but delivers the height above the ellipsoid there (about 43 m more
+     * at the North Sea). The height above the take-off point is in "elevation_m", 0 on the ground. If UAV-BOS corrects
+     * that one day, "height_m" is the smaller value.
+     *
+     * @param array<string, mixed>|null $sample
+     */
+    public static function getHeight(?array $sample): ?float {
+        $elevation = $sample['altitude']['elevation_m'] ?? null;
+        $height = $sample['altitude']['height_m'] ?? null;
+        if (!is_numeric($elevation)) {
+            return null;
+        }
+        return is_numeric($height) && $height >= 0 && $height < $elevation ? (float) $height : (float) $elevation;
+    }
+
     public static function getMaxHeight(string $deviceId, string $start, string $end): ?float {
         if ($start === '' || $end === '') {
             return null;
@@ -397,9 +415,9 @@ class UavBosApiService {
             ]);
             $samples = is_array($response['data']) ? $response['data'] : [];
             foreach ($samples as $sample) {
-                $height = $sample['altitude']['height_m'] ?? null;
-                if (is_numeric($height)) {
-                    $maxHeight = $maxHeight === null ? (float) $height : max($maxHeight, (float) $height);
+                $height = self::getHeight($sample);
+                if ($height !== null) {
+                    $maxHeight = $maxHeight === null ? $height : max($maxHeight, $height);
                 }
             }
             $page = $response['page'] ?? [];

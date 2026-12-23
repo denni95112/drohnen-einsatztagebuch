@@ -126,7 +126,7 @@ class LiveSituationService {
                 'name' => $device['name'],
                 'latitude' => $located ? self::number($sample['position']['latitude']) : null,
                 'longitude' => $located ? self::number($sample['position']['longitude']) : null,
-                'height_m' => self::number($sample['altitude']['height_m'] ?? null, 1),
+                'height_m' => self::number(UavBosApiService::getHeight($sample ?: null), 1),
                 'home_distance_m' => $located ? self::number($sample['position']['home_distance_m'] ?? null, 0) : null,
                 'battery_percent' => self::number($sample['battery']['capacity_percent'] ?? null, 0),
                 'remaining_seconds' => self::number($sample['battery']['remaining_flight_time_s'] ?? null, 0),
