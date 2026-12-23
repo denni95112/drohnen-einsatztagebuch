@@ -2,6 +2,7 @@
 namespace App\Services;
 
 use App\Models\Dokumentation;
+use App\Models\Stream;
 use App\Utils\Database;
 
 /**
@@ -27,7 +28,7 @@ class LiveSituationService {
      * @param array<string, mixed> $einsatz
      * @return array<string, mixed>
      */
-    public static function get(array $einsatz, bool $withDrones = true): array {
+    public static function get(array $einsatz, bool $withDrones = true, bool $withStreams = false): array {
         UavBosApiService::setTimeout(self::REQUEST_TIMEOUT);
         $running = empty($einsatz['endzeit']);
         $result = [
@@ -53,6 +54,8 @@ class LiveSituationService {
             'error' => null,
             'weather' => null,
             'weather_loading' => false,
+            'streams' => $running && ($withStreams || !empty($einsatz['streams_shared']))
+                ? (new Stream())->getForEinsatz((int) $einsatz['id']) : [],
             'entries' => array_map(static function (array $entry): array {
                 return ['number' => (int) $entry['zeilennummer'], 'time' => (string) $entry['zeitpunkt'], 'text' => (string) $entry['text']];
             }, array_slice((new Dokumentation())->getByEinsatzId($einsatz['id'], 'DESC'), 0, self::LOG_ENTRIES)),

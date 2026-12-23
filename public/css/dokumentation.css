@@ -36,10 +36,15 @@
 /* Entry, live situation, log. With enough width the live situation stands beside the other two */
 .log-area { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 @media (min-width: 1150px) {
-    .log-area.with-live { grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto 1fr; align-items: start; }
-    .with-live .live { grid-area: 1 / 2 / span 2; }
-    .with-live .log-card { grid-column: 1; }
+    .log-area:is(.with-live, .with-streams) { grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto 1fr; align-items: start; }
+    :is(.with-live, .with-streams) .side { grid-area: 1 / 2 / span 2; }
+    :is(.with-live, .with-streams) .log-card { grid-column: 1; }
 }
+.side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
+.streams-list { display: grid; gap: 10px; padding: 0; list-style: none; }
+.streams-list:empty, #streams-frames:empty { display: none; }
+.streams-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.streams-list span { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .live-head { align-items: center; padding-block: 6px; }
 .log-area:not(.with-live) .live-head { border-radius: var(--radius); }
 .live > .message { margin: 12px 14px; }

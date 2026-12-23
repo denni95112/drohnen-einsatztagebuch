@@ -11,9 +11,12 @@ use App\Models\Einsatz;
 use App\Models\Dokumentation;
 use App\Models\Personal;
 use App\Models\Drohne;
+use App\Models\Stream;
 
 AuthService::requireAuth();
 requireCSRFToken();
+
+header(contentSecurityPolicy('https:'));
 
 $config = include dirname(__DIR__, 2) . '/config/config.php';
 $dashboardApiManaged = DashboardApiService::isApiEnabled();
@@ -119,6 +122,7 @@ $e = function ($text): string {
     <link rel="stylesheet" href="<?= getVersionedAsset('vendor/leaflet/leaflet.css') ?>">
     <link rel="stylesheet" href="<?= getVersionedAsset('css/live_map.css') ?>">
     <?php endif; ?>
+    <?php if (!$einsatz_abgeschlossen): ?><link rel="stylesheet" href="<?= getVersionedAsset('css/streams.css') ?>"><?php endif; ?>
     <link rel="stylesheet" href="<?= getVersionedAsset('css/dokumentation.css') ?>">
 </head>
 <body data-einsatz-id="<?= $einsatz_id ?>" data-dashboard-enabled="<?= $dashboardEnabled ? '1' : '0' ?>" data-start-day="<?= $startDay ?>" data-uavbos-mission="<?= $missionLinked ? $e($einsatz['uavbos_mission_id']) : '' ?>">
@@ -235,6 +239,8 @@ $e = function ($text): string {
     </section>
     <?php endif; ?>
 
+    <?php if (!$einsatz_abgeschlossen): ?>
+    <div class="side">
     <?php if ($uavBosActive): ?>
     <section class="card live" id="live" aria-labelledby="live-title" data-visible="<?= $liveVisible ? '1' : '0' ?>" data-leaflet="<?= $e(getVersionedAsset('vendor/leaflet/leaflet.js')) ?>"<?= $missionLinked ? '' : ' hidden' ?>>
         <div class="list-head live-head">
@@ -252,6 +258,30 @@ $e = function ($text): string {
             </div>
         </div>
     </section>
+    <?php endif; ?>
+
+    <details class="card change" id="streams" data-state="<?= $e(json_encode(['streams' => (new Stream())->getForEinsatz($einsatz_id), 'shared' => !empty($einsatz['streams_shared'])])) ?>">
+        <summary>Livestreams <span class="sub" id="streams-count"></span></summary>
+        <div class="pad stack">
+            <ul class="streams-list" id="streams-list"></ul>
+            <p class="note note-stop message" id="streams-message" role="alert" hidden></p>
+            <div class="stack" id="streams-frames"></div>
+            <label class="check" id="streams-share"><input type="checkbox" id="streams-shared" autocomplete="off"> Auch im geteilten Lagemonitor zeigen</label>
+            <form class="stack" id="stream-form">
+                <div class="field">
+                    <label for="stream-url">Weiteren Stream hinzufügen</label>
+                    <input type="text" id="stream-url" placeholder="Freigabe-Link oder iframe-Code" autocomplete="off" required>
+                </div>
+                <div class="field">
+                    <label for="stream-name">Name (optional)</label>
+                    <input type="text" id="stream-name" maxlength="60" placeholder="z. B. Wärmebild" autocomplete="off">
+                </div>
+                <div><button type="submit" class="btn">Hinzufügen</button></div>
+            </form>
+            <p class="hint">Gilt nur für diesen Einsatz. Feste Links trägt ein Admin in der Verwaltung ein.</p>
+        </div>
+    </details>
+    </div>
     <?php endif; ?>
 
     <section class="card log-card" aria-labelledby="log-title">
@@ -351,5 +381,9 @@ $e = function ($text): string {
 <?php if ($uavBosActive): ?><script src="<?= getVersionedAsset('js/live_map.js') ?>"></script><?php endif; ?>
 
 <script src="<?= getVersionedAsset('js/dokumentation.js') ?>"></script>
+<?php if (!$einsatz_abgeschlossen): ?>
+<script src="<?= getVersionedAsset('js/streams.js') ?>"></script>
+<script src="<?= getVersionedAsset('js/dokumentation_streams.js') ?>"></script>
+<?php endif; ?>
 </body>
 </html>

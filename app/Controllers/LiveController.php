@@ -3,6 +3,7 @@ namespace App\Controllers;
 
 use App\Middleware\AuthMiddleware;
 use App\Models\Einsatz;
+use App\Services\AuthService;
 use App\Services\LiveSituationService;
 use App\Services\ReadTokenService;
 
@@ -23,10 +24,11 @@ class LiveController extends BaseController {
         if (!$einsatz) {
             $this->error('Diesen Einsatz gibt es nicht mehr.', 'NOT_FOUND', 404);
         }
+        $loggedIn = AuthService::isAuthenticated();
         // Release the session lock, a slow answer of UAV-BOS must not block other requests
         session_write_close();
         header('Cache-Control: no-store');
-        $this->success(LiveSituationService::get($einsatz, ($_GET['drones'] ?? '1') !== '0'));
+        $this->success(LiveSituationService::get($einsatz, ($_GET['drones'] ?? '1') !== '0', $loggedIn));
     }
 
     /**

@@ -21,7 +21,8 @@ use App\Controllers\{
     DrohnenController,
     FlightsController,
     UavBosController,
-    LiveController
+    LiveController,
+    StreamsController
 };
 
 use App\Middleware\CSRFMiddleware;
@@ -118,6 +119,15 @@ $routes = [
         'routes' => [
             'current' => 'current',
             '{id}' => 'show'
+        ]
+    ],
+    'streams' => [
+        'controller' => StreamsController::class,
+        'routes' => [
+            '{id}' => 'show',
+            '{id}/add' => 'add',
+            '{id}/remove' => 'remove',
+            '{id}/share' => 'share'
         ]
     ]
 ];

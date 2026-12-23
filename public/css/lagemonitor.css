@@ -18,6 +18,8 @@
 .monitor-map { position: relative; overflow: hidden; }
 .monitor-map .live-map { height: 52vh; }
 .monitor-map .note { position: absolute; inset: auto 12px 30px; z-index: 1; width: fit-content; }
+.monitor-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+.monitor-streams { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .monitor-side { display: grid; gap: 20px; }
 .monitor-side section { display: grid; gap: 8px; align-content: start; min-width: 0; }
 .monitor .live-card { padding: 10px 14px; gap: 6px; }
@@ -50,6 +52,12 @@
     .monitor #monitor-alert { margin: calc(var(--t) * .5) calc(var(--t) * .9) 0; }
     .monitor main { padding: calc(var(--t) * .6) calc(var(--t) * .9); min-height: 0; }
     .monitor-live { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: calc(var(--t) * .8); }
+    .monitor-main { display: flex; flex-direction: column; min-height: 0; gap: calc(var(--t) * .5); }
+    .monitor-main > .chips { flex: none; }
+    .monitor-map { flex: 1 1 0; min-height: 0; }
+    .monitor-streams { flex: 1.35 1 0; min-height: 0; grid-auto-rows: minmax(0, 1fr); gap: calc(var(--t) * .5); }
+    .monitor-streams:not([data-count="1"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .monitor-streams iframe { height: 100%; aspect-ratio: auto; }
     #monitor-map, .monitor-map .live-map { height: 100%; }
     .monitor-side { display: flex; flex-direction: column; gap: calc(var(--t) * .6); min-height: 0; }
     .monitor-side > * { flex: none; }

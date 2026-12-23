@@ -1,4 +1,4 @@
-/* global LiveMap */
+/* global LiveMap, Streams */
 /*
  * Situation monitor. Runs for days on a TV: every request ends, every state recovers
  * by itself, and data that is no longer refreshed is shown as old.
@@ -15,6 +15,8 @@
     const VERSION_CHECK_MS = 3600000;
     const TILE_RETRY_MS = 60000;
     const MANY_DRONES = 3;
+    const DEFAULT_STREAMS = 4; // more at once would be too small and too much data
+    const SOURCES_KEY = 'monitor-sources';
 
     const byId = id => document.getElementById(id);
     const { einsatzId: fixedId, token, version, timezone } = document.body.dataset;
@@ -162,6 +164,7 @@
         map = null;
         failedTiles.clear();
         byId('monitor-map').replaceChildren();
+        Streams.sync(byId('monitor-streams'), []);
         byId('monitor-state').hidden = true;
         byId('monitor-title').textContent = 'Lagemonitor';
         byId('monitor-subtitle').textContent = unitName;
@@ -208,6 +211,7 @@
             failedTiles.clear();
             map = LiveMap.create(box);
         }
+        renderSources();
         renderSituation();
         if (logChanged) renderEntries();
         byId('monitor-updated').textContent = `Stand ${formatTime(lastSuccess)} Uhr`;
@@ -272,6 +276,52 @@
         map.update(situation);
         byId('map-hint').hidden = operation.latitude !== null && operation.longitude !== null
             || situation.drones.some(drone => drone.latitude !== null && drone.longitude !== null);
+    }
+
+    /* ---- Map and streams: each can be switched off on this device ---- */
+
+    const chosen = (() => {
+        try { return JSON.parse(localStorage.getItem(SOURCES_KEY)) || {}; } catch (error) { return {}; }
+    })();
+
+    function choose(key, on) {
+        chosen[key] = on;
+        // Only what exists now, otherwise the list would grow with every operation
+        const known = ['map', ...data.streams.map(stream => String(stream.id))];
+        Object.keys(chosen).forEach(name => { if (!known.includes(name)) delete chosen[name]; });
+        try { localStorage.setItem(SOURCES_KEY, JSON.stringify(chosen)); } catch (error) { /* only for now */ }
+        renderSources();
+        trim();
+    }
+
+    function renderSources() {
+        const { streams } = data;
+        const isOn = (key, standard) => (key in chosen ? chosen[key] : standard);
+        const shown = streams.filter((stream, index) => isOn(String(stream.id), index < DEFAULT_STREAMS));
+        const showsMap = isOn('map', true) || !shown.length;
+        const box = byId('monitor-sources');
+        const sources = streams.length ? [['map', 'Karte', showsMap], ...streams.map(stream => [String(stream.id), stream.name, shown.includes(stream)])] : [];
+        const signature = JSON.stringify(sources);
+        if (box.dataset.signature !== signature) {
+            const focused = document.activeElement && document.activeElement.dataset.source;
+            box.dataset.signature = signature;
+            box.replaceChildren(...sources.map(([key, name, on]) => {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'chip';
+                chip.dataset.source = key;
+                chip.textContent = name;
+                chip.setAttribute('aria-pressed', String(on));
+                chip.addEventListener('click', () => choose(key, !on));
+                return chip;
+            }));
+            box.hidden = !sources.length;
+            const again = focused && [...box.children].find(chip => chip.dataset.source === focused);
+            if (again) again.focus();
+        }
+        byId('monitor-map-card').hidden = !showsMap;
+        byId('monitor-streams').hidden = !shown.length;
+        Streams.sync(byId('monitor-streams'), shown);
     }
 
     function renderEntries() {

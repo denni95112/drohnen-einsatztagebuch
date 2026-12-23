@@ -1,0 +1,5 @@
+/* Embedded live streams (log page and situation monitor) */
+.stream { display: grid; grid-template-rows: auto minmax(0, 1fr); margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-s); overflow: hidden; background: var(--surface); }
+.stream figcaption { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 6px 4px 12px; }
+.stream figcaption strong { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.stream iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000000; }
