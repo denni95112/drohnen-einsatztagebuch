@@ -9,6 +9,19 @@ use App\Utils\HttpTransport;
 class UavBosApiService {
     private const PLACEHOLDER_TOKEN = 'TOKEN';
     private const PLACEHOLDER_URL = 'URL';
+    private const UNKNOWN_ID = '00000000-0000-0000-0000-000000000000';
+
+    /**
+     * Needed scopes with a request that shows whether the key has them: a missing scope
+     * gives 403. For the unknown ID an allowed request gives 404.
+     */
+    private const SCOPE_CHECKS = [
+        'missions:read' => ['missions?limit=1', 'Missionen'],
+        'devices:read' => ['devices?limit=1', 'Drohnen'],
+        'telemetry:read' => ['devices/' . self::UNKNOWN_ID . '/telemetry/latest', 'Flughöhen'],
+        'flightbooks:read' => ['flightbooks?limit=1', 'Flugbücher im PDF'],
+        'missions:export' => ['missions/' . self::UNKNOWN_ID . '/tracks', 'Flugroute im PDF'],
+    ];
 
     /**
      * UAV-BOS features are opt-in, even if credentials are configured.
@@ -47,11 +60,11 @@ class UavBosApiService {
     }
 
     /**
-     * Accept a pasted API URL with or without the API's /v1 suffix.
+     * Accept a pasted API URL with or without /v1, also the address of the API documentation.
      */
     public static function normalizeBaseUrl(string $url): string {
         $url = rtrim(trim($url), '/');
-        return preg_replace('#/v1$#i', '', $url) ?? $url;
+        return preg_replace('#/(v1|docs)$#i', '', $url) ?? $url;
     }
 
     /**
@@ -69,25 +82,37 @@ class UavBosApiService {
             return ['success' => false, 'error' => 'Trage zuerst den API-Key ein.'];
         }
 
-        $requestUrl = $url . '/v1/missions?limit=1';
-        $result = HttpTransport::request($requestUrl, 'GET', [
-            'X-API-Key: ' . $token,
-            'Accept: application/json',
-        ], null, 15, HttpTransport::isLocalDevUrl($requestUrl));
-        if ($result['body'] === false) {
-            return ['success' => false, 'error' => 'Verbindung fehlgeschlagen: ' . ($result['error'] ?: 'Unbekannter Fehler')];
-        }
+        $missing = [];
+        foreach (self::SCOPE_CHECKS as $scope => [$path, $purpose]) {
+            $requestUrl = $url . '/v1/' . $path;
+            $result = HttpTransport::request($requestUrl, 'GET', [
+                'X-API-Key: ' . $token,
+                'Accept: application/json',
+            ], null, 15, HttpTransport::isLocalDevUrl($requestUrl));
+            if ($result['body'] === false) {
+                return ['success' => false, 'error' => 'Verbindung fehlgeschlagen: ' . ($result['error'] ?: 'Unbekannter Fehler')];
+            }
 
-        $payload = json_decode($result['body'], true);
-        if ($result['http_code'] >= 200 && $result['http_code'] < 300 && is_array($payload)) {
-            return ['success' => true, 'message' => 'Verbindung erfolgreich. Der API-Key darf Missionen lesen.'];
+            $payload = json_decode($result['body'], true);
+            $error = is_array($payload['error'] ?? null) ? $payload['error'] : [];
+            if ($result['http_code'] === 403) {
+                $missing[] = $scope . ' (' . $purpose . ')';
+                continue;
+            }
+            $isUnknownId = strpos($path, self::UNKNOWN_ID) !== false
+                && $result['http_code'] === 404 && ($error['code'] ?? '') === 'not_found';
+            if (!$isUnknownId && ($result['http_code'] < 200 || $result['http_code'] >= 300 || !is_array($payload))) {
+                $message = (string) ($error['message'] ?? ('Die Adresse antwortet nicht wie UAV-BOS (HTTP ' . $result['http_code'] . ').'));
+                if (!empty($error['request_id'])) {
+                    $message .= ' (Request-ID: ' . $error['request_id'] . ')';
+                }
+                return ['success' => false, 'error' => $message];
+            }
         }
-        $error = is_array($payload['error'] ?? null) ? $payload['error'] : [];
-        $message = (string) ($error['message'] ?? ('HTTP ' . $result['http_code']));
-        if (!empty($error['request_id'])) {
-            $message .= ' (Request-ID: ' . $error['request_id'] . ')';
+        if ($missing !== []) {
+            return ['success' => false, 'error' => 'Der API-Key ist gültig, ihm fehlen aber Rechte: ' . implode(', ', $missing) . '.'];
         }
-        return ['success' => false, 'error' => $message];
+        return ['success' => true, 'message' => 'Verbindung erfolgreich. Der API-Key hat alle nötigen Rechte.'];
     }
 
     /**
@@ -224,7 +249,7 @@ class UavBosApiService {
             $response = self::request('missions/' . rawurlencode($missionId));
             return is_array($response['data']) ? $response['data'] : null;
         } catch (UavBosApiException $e) {
-            if (in_array($e->getHttpStatus(), [403, 404], true)) {
+            if ($e->getHttpStatus() === 404) {
                 return null;
             }
             throw $e;
@@ -232,19 +257,19 @@ class UavBosApiService {
     }
 
     /**
+     * Drones of a mission. Guest drones have no device record, so no telemetry either.
+     *
      * @return array<int, array<string, mixed>>
      */
     public static function getMissionDrones(string $missionId): array {
-        $response = self::request('missions/' . rawurlencode($missionId) . '/devices');
-        $devices = is_array($response['data']) ? $response['data'] : [];
-        return array_values(array_filter($devices, static function ($device): bool {
-            return is_array($device)
-                && ($device['device_type'] ?? null) === 'drone'
-                && !empty($device['device']['id']);
+        return array_values(array_filter(self::listAll('missions/' . rawurlencode($missionId) . '/devices'), static function (array $device): bool {
+            return ($device['device_type'] ?? null) === 'drone' || ($device['assignment_type'] ?? null) === 'guest_drone';
         }));
     }
 
     /**
+     * Null if there is no telemetry or if the drone belongs to another unit (404).
+     *
      * @return array<string, mixed>|null
      */
     public static function getLatestTelemetry(string $deviceId): ?array {
@@ -252,7 +277,7 @@ class UavBosApiService {
             $response = self::request('devices/' . rawurlencode($deviceId) . '/telemetry/latest');
             return is_array($response['data']) ? $response['data'] : null;
         } catch (UavBosApiException $e) {
-            if (in_array($e->getHttpStatus(), [403, 404], true)) {
+            if ($e->getHttpStatus() === 404) {
                 return null;
             }
             throw $e;
@@ -273,14 +298,23 @@ class UavBosApiService {
     }
 
     /**
-     * Get all mission tracks as an RFC 7946 GeoJSON feature collection.
+     * Get the drone tracks of a mission as an RFC 7946 GeoJSON feature collection.
+     * Without "sources" the export also contains the tracks of helpers, users and vehicles.
      *
      * @return array<string, mixed>|null
      */
     public static function getMissionTracksGeoJson(string $missionId): ?array {
-        $body = self::requestFile('missions/' . rawurlencode($missionId) . '/tracks/export', [
-            'format' => 'geojson',
-        ]);
+        try {
+            $body = self::requestFile('missions/' . rawurlencode($missionId) . '/tracks/export', [
+                'format' => 'geojson',
+                'sources' => 'drones',
+            ]);
+        } catch (UavBosApiException $e) {
+            if ($e->getHttpStatus() === 404) {
+                return null;
+            }
+            throw $e;
+        }
         $geoJson = json_decode($body, true);
         if (!is_array($geoJson) || !isset($geoJson['type'])) {
             error_log('UAV-BOS track export did not contain valid GeoJSON.');

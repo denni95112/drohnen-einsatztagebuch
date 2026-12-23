@@ -117,7 +117,14 @@ class PDFService {
         }
 
         $devices = UavBosApiService::getMissionDrones($missionId);
-        $flightbooks = UavBosApiService::getMissionFlightbooks($missionId);
+        $flightbooks = [];
+        $flightbooksError = null;
+        try {
+            $flightbooks = UavBosApiService::getMissionFlightbooks($missionId);
+        } catch (\Throwable $e) {
+            // e.g. scope flightbooks:read missing, the other data is still useful
+            $flightbooksError = self::sanitizeExternalError($e->getMessage());
+        }
         $routeGeoJson = null;
         $routeExportFailed = false;
         $routeErrorDetails = null;
@@ -131,15 +138,13 @@ class PDFService {
         $routeMap = $routeGeoJson !== null
             ? LocationIqStaticMapService::renderRouteMap($routeGeoJson)
             : null;
-        if ($routeMap === null && $routeErrorDetails === null) {
+        if ($routeMap === null && $routeErrorDetails === null && LocationIqStaticMapService::isConfigured()) {
             $routeErrorDetails = LocationIqStaticMapService::getLastError();
         }
         $devicesById = [];
         foreach ($devices as $device) {
-            $deviceId = (string) ($device['device']['id'] ?? '');
-            if ($deviceId !== '') {
-                $devicesById[$deviceId] = $device;
-            }
+            // Guest drones have no device record, only the ID of the assignment
+            $devicesById[(string) ($device['device']['id'] ?? $device['id'] ?? '')] = $device;
         }
 
         $deviceStats = [];
@@ -172,6 +177,7 @@ class PDFService {
             'mission' => $mission,
             'devices' => $deviceStats,
             'flightbooks' => $flightbooks,
+            'flightbooks_error' => $flightbooksError,
             'route_map' => $routeMap,
             'route_export_failed' => $routeExportFailed,
             'route_error_details' => $routeErrorDetails,
@@ -197,8 +203,8 @@ class PDFService {
         $mission = $data['mission'];
         $html .= '<h3>Stammdaten</h3>';
         $html .= '<p><strong>Stichwort:</strong> ' . $escape($mission['keyword'] ?? null) . '<br>';
-        $html .= '<strong>Status:</strong> ' . $escape($mission['status'] ?? null) . '<br>';
-        $html .= '<strong>Priorität:</strong> ' . $escape($mission['priority'] ?? null) . '<br>';
+        $html .= '<strong>Status:</strong> ' . $escape(self::translate($mission['status'] ?? null)) . '<br>';
+        $html .= '<strong>Priorität:</strong> ' . $escape(self::translate($mission['priority'] ?? null)) . '<br>';
         $html .= '<strong>Beginn:</strong> ' . $escape(UavBosApiService::toLocalTime($mission['started_at'] ?? null)) . '<br>';
         $html .= '<strong>Ende:</strong> ' . $escape(UavBosApiService::toLocalTime($mission['ended_at'] ?? null)) . '<br>';
         $html .= '<strong>Adresse:</strong> ' . $escape(implode(', ', array_filter([
@@ -219,10 +225,11 @@ class PDFService {
         foreach ($data['devices'] as $stat) {
             $device = $stat['device'];
             $name = $device['name'] ?? $device['device']['name'] ?? '—';
-            $duration = self::formatDuration((int) $stat['duration_minutes']);
+            $flightCount = $data['flightbooks_error'] === null ? $stat['flight_count'] : null;
+            $duration = $flightCount === null ? null : self::formatDuration((int) $stat['duration_minutes']);
             $height = $stat['max_height_m'] === null ? '—' : number_format((float) $stat['max_height_m'], 1, ',', '.') . ' m';
             $html .= '<tr><td>' . $escape($name) . '</td><td>' . $escape($device['serial_number'] ?? null) . '</td><td>'
-                . $escape($device['assignment_type'] ?? null) . '</td><td>' . $escape($stat['flight_count'])
+                . $escape(self::translate($device['assignment_type'] ?? null)) . '</td><td>' . $escape($flightCount)
                 . '</td><td>' . $escape($duration) . '</td><td>' . $escape($height) . '</td></tr>';
         }
         $html .= '</table>';
@@ -243,6 +250,10 @@ class PDFService {
         }
 
         $html .= '<h3>Flugbücher</h3>';
+        if (!empty($data['flightbooks_error'])) {
+            return $html . '<p>Flugbücher konnten nicht geladen werden, deshalb fehlen oben auch Flüge, Flugzeit und maximale Höhe.<br><strong>Details:</strong> '
+                . $escape($data['flightbooks_error']) . '</p>';
+        }
         $html .= "<table width='100%' border='1' cellpadding='5' cellspacing='0'><tr><th>Gerät</th><th>Pilot</th><th>Start</th><th>Ende</th><th>Dauer</th><th>Notizen / Mängel</th></tr>";
         foreach ($data['flightbooks'] as $flightbook) {
             $notes = trim(implode(' | ', array_filter([
@@ -259,6 +270,18 @@ class PDFService {
         $html .= '<tr><th colspan="4">Flugzeit gesamt</th><th colspan="2">' . $escape(self::formatDuration((int) $data['total_duration_minutes'])) . '</th></tr>';
         $html .= '</table>';
         return $html;
+    }
+
+    /**
+     * German names for the fixed values of the UAV-BOS API
+     */
+    private static function translate(?string $value): ?string {
+        return [
+            'active' => 'läuft', 'paused' => 'pausiert', 'completed' => 'abgeschlossen', 'cancelled' => 'abgebrochen',
+            'low' => 'niedrig', 'normal' => 'normal', 'high' => 'hoch', 'urgent' => 'dringend',
+            'own' => 'eigene', 'other_unit' => 'andere Einheit', 'guest_drone' => 'Gast-Drohne',
+            'helper' => 'Helfer-App', 'external' => 'extern',
+        ][(string) $value] ?? $value;
     }
 
     private static function formatDuration(int $minutes): string {
