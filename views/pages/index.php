@@ -3,7 +3,7 @@
  * Index page view
  */
 $laeuft = $aktueller && empty($aktueller['endzeit']);
-$readToken = $aktueller ? \App\Services\ReadTokenService::getToken($aktueller['id']) : '';
+$readToken = $laeuft ? \App\Services\ReadTokenService::getToken($aktueller['id']) : '';
 $readUrl = $readToken !== '' ? \App\Services\QRCodeService::generateReadOnlyUrl((int)$aktueller['id']) : '';
 $monitorUrl = $laeuft ? \App\Services\MonitorService::getUrl((int)$aktueller['id']) : '';
 $anzahlText = $anzahlEintraege === 1 ? '1 Protokolleintrag' : $anzahlEintraege . ' Protokolleinträge';
@@ -61,7 +61,7 @@ $anzahlText = $anzahlEintraege === 1 ? '1 Protokolleintrag' : $anzahlEintraege .
             <div class="stack">
                 <div>
                     <h2>Mitlesen ohne Anmeldung</h2>
-                    <p class="sub">Der QR-Code öffnet nur diesen Einsatz und erlaubt keine Änderungen.</p>
+                    <p class="sub">Der QR-Code öffnet nur diesen Einsatz und erlaubt keine Änderungen. Er funktioniert nur, bis du den Einsatz abschließt.</p>
                 </div>
                 <input type="text" id="read-link" value="<?= htmlspecialchars($readUrl) ?>" readonly aria-label="Link zum Lese-Modus">
                 <div class="actions">

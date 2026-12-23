@@ -10,6 +10,7 @@ $changelog = [
         'date' => '2026-12-23',
         'changes' => [
             'UAV-BOS: Für Wetterdaten braucht der API-Key zusätzlich das Recht weather:read (optional)',
+            'Lese-Modus: Link und QR-Code gelten nur noch, bis der Einsatz abgeschlossen ist. Danach ist das Protokoll nur mit Anmeldung lesbar',
         ],
         'bugfixes' => [
             'Kurz nach einem Update konnten gleichzeitige Aufrufe einen Datenbankfehler zeigen',
@@ -19,7 +20,7 @@ $changelog = [
             'Neuer Einsatz: Koordinaten werden in eine kurze Adresse umgewandelt (Straße, Ort)',
             'Beta-Updates: in der Verwaltung wählbar, ob auch Beta-Versionen als Update angeboten werden (Standard aus)',
             'Neuer Einsatz: laufende UAV-BOS-Mission antippen, Art, Ort, Koordinaten und Einsatznummer werden übernommen',
-            'Live-Lage im Einsatz: Karte mit Drohnen, Höhe, Akku und Restflugzeit, pro Einsatz ausblendbar; auf breiten Monitoren als eigene, einklappbare Spalte',
+            'Live-Lage im Einsatz: Karte mit Drohnen, Höhe, Akku und Restflugzeit, einklappbar; auf breiten Monitoren als eigene, einklappbare Spalte',
             'Lagemonitor: eigene Vollbildseite für Fernseher, Einsatzleitwagen oder Handy, mit eigenem Link und QR-Code teilbar. Karte, Protokoll und einzelne Streams sind pro Einsatz wählbar, mit dem Abschluss des Einsatzes ist er gesperrt',
             'Livestreams: Freigabe-Links (z. B. aus UAV-BOS) fest in der Verwaltung oder pro Einsatz hinterlegen, Anzeige im Einsatz und im Lagemonitor',
             'Wetterstation einbeziehen (pro Einsatz wählbar): Wetter im Protokoll beim Einschalten und bei jedem Start, Übersicht im PDF',

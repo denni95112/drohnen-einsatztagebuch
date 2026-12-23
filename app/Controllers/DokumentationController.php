@@ -14,9 +14,18 @@ class DokumentationController extends BaseController {
      * Get documentation entries for operation
      */
     public function getByEinsatz($einsatzId) {
-        // Read-only view: a valid token for this operation replaces the login
+        // Read-only view: a valid token replaces the login, but only while the operation is running
         if (!\App\Services\ReadTokenService::isValid($einsatzId, $_GET['token'] ?? null)) {
             AuthMiddleware::handle();
+        } else {
+            $einsatz = (new Einsatz())->find((int) $einsatzId);
+            if (!$einsatz) {
+                $this->error('Diesen Einsatz gibt es nicht mehr.', 'NOT_FOUND', 404);
+            }
+            if (!empty($einsatz['endzeit'])) {
+                $this->error('Der Einsatz ist abgeschlossen. Mitlesen geht nur während des Einsatzes.', 'OPERATION_COMPLETED', 410);
+            }
+            header('Cache-Control: no-store');
         }
         
         $model = new Dokumentation();

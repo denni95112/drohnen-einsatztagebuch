@@ -25,9 +25,12 @@ if (!isset($_GET['einsatz_id'])) {
     if (!$einsatz) {
         http_response_code(404);
         $problem = 'Diesen Einsatz gibt es nicht mehr.';
+    } elseif (!empty($einsatz['endzeit'])) {
+        $einsatz = false;
+        http_response_code(410);
+        $problem = 'Dieser Einsatz ist abgeschlossen. Mitlesen geht nur während des Einsatzes.';
     }
 }
-$laeuft = $einsatz && empty($einsatz['endzeit']);
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -57,8 +60,8 @@ $laeuft = $einsatz && empty($einsatz['endzeit']);
             <p class="sub">Einsatz <?= htmlspecialchars($einsatz['einsatznummer']) ?>, nur Lesen</p>
         </div>
         <div class="operation-state">
-            <span class="state <?= $laeuft ? 'state-air' : '' ?>" id="operation-state"><?= $laeuft ? 'Einsatz läuft' : 'Abgeschlossen' ?></span>
-            <?php if ($laeuft): ?><span class="clock" id="operation-clock" role="timer" aria-label="Einsatzdauer" data-since="<?= strtotime($einsatz['startzeit']) * 1000 ?>"></span><?php endif; ?>
+            <span class="state state-air" id="operation-state">Einsatz läuft</span>
+            <span class="clock" id="operation-clock" role="timer" aria-label="Einsatzdauer" data-since="<?= strtotime($einsatz['startzeit']) * 1000 ?>"></span>
         </div>
     </div>
 

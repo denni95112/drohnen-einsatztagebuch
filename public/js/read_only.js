@@ -5,6 +5,7 @@ let entries = null;
 let order = 'desc';
 let lastUpdate = null;
 let isLoading = false;
+let ended = false;
 
 function pad(value) {
     return String(value).padStart(2, '0');
@@ -45,14 +46,22 @@ function updateClock() {
     clock.textContent = `${Math.floor(seconds / 3600)}:${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}`;
 }
 
-// The app writes this entry when the operation is completed
-function checkCompleted() {
-    const clock = document.getElementById('operation-clock');
-    if (!clock || !entries.some(e => e.text === 'Ende der Dokumentation')) return;
-    clock.remove();
-    const state = document.getElementById('operation-state');
-    state.classList.remove('state-air');
-    state.textContent = 'Abgeschlossen';
+// After the operation nobody may read along any more, so nothing stays on the screen
+function endReading(message, state) {
+    ended = true;
+    entries = null;
+    document.getElementById('eintraegeTabelle').tBodies[0].replaceChildren();
+    document.getElementById('eintraegeTabelle').hidden = true;
+    document.querySelector('.log-toolbar').hidden = true;
+    document.getElementById('connection-error').hidden = true;
+    document.getElementById('operation-clock').remove();
+    const label = document.getElementById('operation-state');
+    label.classList.remove('state-air');
+    label.textContent = state;
+    const text = document.getElementById('log-empty');
+    text.setAttribute('role', 'alert');
+    text.textContent = message;
+    text.hidden = false;
 }
 
 function showProblem(message) {
@@ -65,7 +74,7 @@ function showProblem(message) {
 }
 
 async function updateTable() {
-    if (isLoading) return;
+    if (isLoading || ended) return;
     isLoading = true;
     // Without a limit, a request can hang for minutes on a weak mobile connection
     const controller = new AbortController();
@@ -77,8 +86,17 @@ async function updateTable() {
             showProblem('Dieser Link gilt nicht mehr. Bitte lass dir den aktuellen QR-Code zeigen.');
             return;
         }
+        if (response.status === 410) {
+            endReading('Dieser Einsatz ist abgeschlossen. Mitlesen geht nur während des Einsatzes.', 'Abgeschlossen');
+            return;
+        }
         let data = null;
         try { data = await response.json(); } catch (error) { if (controller.signal.aborted) throw error; }
+        // Only the answer of the app itself, a 404 of the web server may be temporary
+        if (response.status === 404 && data && data.error && data.error.code === 'NOT_FOUND') {
+            endReading('Diesen Einsatz gibt es nicht mehr.', 'Gelöscht');
+            return;
+        }
         if (!data || !data.success || !Array.isArray(data.data)) {
             showProblem('Der Server meldet einen Fehler. Die Seite versucht es alle 10 Sekunden erneut.');
             return;
@@ -89,7 +107,6 @@ async function updateTable() {
         document.getElementById('connection-error').hidden = true;
         document.getElementById('last-update').textContent = `Zuletzt aktualisiert um ${formatTime(lastUpdate)} Uhr`;
         if (changed) renderEntries();
-        checkCompleted();
     } catch (error) {
         showProblem('Keine Verbindung zum Server. Die Seite versucht es alle 10 Sekunden erneut.');
     } finally {
