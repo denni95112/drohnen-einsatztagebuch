@@ -15,6 +15,7 @@ $changelog = [
             'Kurz nach einem Update konnten gleichzeitige Aufrufe einen Datenbankfehler zeigen',
         ],
         'new_features' => [
+            'Beta-Updates: in der Verwaltung wählbar, ob auch Beta-Versionen als Update angeboten werden (Standard aus)',
             'Neuer Einsatz: laufende UAV-BOS-Mission antippen, Art, Ort, Koordinaten und Einsatznummer werden übernommen',
             'Live-Lage im Einsatz: Karte mit Drohnen, Höhe, Akku und Restflugzeit, pro Einsatz ausblendbar',
             'Lagemonitor: eigene Vollbildseite für Fernseher, Einsatzleitwagen oder Handy, mit eigenem Link und QR-Code teilbar',
