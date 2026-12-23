@@ -9,6 +9,15 @@ use App\Utils\HttpTransport;
 class UavBosApiService {
     private const PLACEHOLDER_TOKEN = 'TOKEN';
     private const PLACEHOLDER_URL = 'URL';
+    private static $timeout = 15;
+
+    /**
+     * Live requests repeat every few seconds, they must not wait long for a slow service.
+     */
+    public static function setTimeout(int $seconds): void {
+        self::$timeout = $seconds;
+    }
+
     private const UNKNOWN_ID = '00000000-0000-0000-0000-000000000000';
 
     /**
@@ -140,7 +149,7 @@ class UavBosApiService {
         $result = HttpTransport::request($url, 'GET', [
             'X-API-Key: ' . $config['api_token'],
             'Accept: application/json',
-        ], null, 15, HttpTransport::isLocalDevUrl($url));
+        ], null, self::$timeout, HttpTransport::isLocalDevUrl($url));
 
         if ($result['body'] === false) {
             throw new \RuntimeException('UAV-BOS-Anfrage fehlgeschlagen: ' . $result['error']);

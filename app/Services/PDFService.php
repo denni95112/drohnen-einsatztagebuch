@@ -7,6 +7,11 @@ use App\Models\Einsatz;
  * PDF generation service
  */
 class PDFService {
+    private const WEATHER_PAGE = 5000; // maximum of the API
+    private const WEATHER_MAX_PAGES = 12;
+    private const WEATHER_SLOTS = 240;
+    private const WEATHER_ROWS = 12;
+
     /**
      * Generate PDF report for operation
      */
@@ -28,8 +33,19 @@ class PDFService {
         
         $uavBosData = null;
         $uavBosError = null;
-        if (UavBosApiService::isEnabled() && !empty($einsatz['uavbos_mission_id'])) {
+        $weather = null;
+        $uavBosEnabled = UavBosApiService::isEnabled();
+        if ($uavBosEnabled) {
             session_write_close(); // the external services can be slow, do not block other requests
+        }
+        if ($uavBosEnabled && !empty($einsatz['weather_station_id'])) {
+            try {
+                $weather = self::getWeatherReportData($einsatz);
+            } catch (\Throwable $e) {
+                $weather = ['error' => self::sanitizeExternalError($e->getMessage())];
+            }
+        }
+        if ($uavBosEnabled && !empty($einsatz['uavbos_mission_id'])) {
             try {
                 $uavBosData = self::getUavBosReportData($einsatz['uavbos_mission_id']);
             } catch (\Throwable $e) {
@@ -39,7 +55,7 @@ class PDFService {
         }
         
         $fontCache = self::getFontCache();
-        $html = PdfReportTemplate::render($einsatz, $personal, $dokumentationEntries, $config, $uavBosData, $uavBosError, $fontCache !== null);
+        $html = PdfReportTemplate::render($einsatz, $personal, $dokumentationEntries, $config, $uavBosData, $uavBosError, $fontCache !== null, $weather);
         
         if (!function_exists('mb_internal_encoding')) {
             throw new \Exception('Die PHP-Erweiterung "mbstring" ist erforderlich für die PDF-Erstellung. Bitte mbstring aktivieren (z. B. unter Linux: php-mbstring installieren).');
@@ -163,6 +179,81 @@ class PDFService {
                 return (int) ($flightbook['duration_minutes'] ?? 0);
             }, $flightbooks)),
         ];
+    }
+
+    /**
+     * Weather during the operation. The readings are summed up page by page, a station can
+     * send one every few seconds and an operation can last for days.
+     *
+     * @param array<string, mixed> $einsatz
+     * @return array<string, mixed>
+     */
+    private static function getWeatherReportData(array $einsatz): array {
+        $stationId = (string) $einsatz['weather_station_id'];
+        $name = '';
+        foreach (UavBosApiService::getWeatherStations() as $station) {
+            if (($station['id'] ?? null) === $stationId) {
+                $name = trim((string) ($station['name'] ?? ''));
+            }
+        }
+        $start = (int) strtotime((string) $einsatz['startzeit']);
+        $end = empty($einsatz['endzeit']) ? time() : (int) strtotime((string) $einsatz['endzeit']);
+        $weather = [
+            'error' => null, 'station' => $name !== '' ? $name : 'Wetterstation', 'incomplete_from' => null,
+            'temperature_min' => null, 'temperature_max' => null, 'wind_mean' => null,
+            'gust' => null, 'rain_max' => null, 'rows' => [],
+        ];
+        $slots = [];
+        $windSum = $windCount = 0;
+        $before = PHP_INT_MAX;
+        for ($page = 1, $until = $end; $start < $end; $page++) {
+            $readings = UavBosApiService::getWeatherReadings($stationId, self::WEATHER_PAGE, self::utc($start), self::utc($until));
+            foreach ($readings as $reading) {
+                $values = LiveSituationService::weatherValues($reading);
+                $time = strtotime((string) $values['observed_at']);
+                // The oldest reading of a page is again the first one of the next page
+                if ($time === false || $time >= $before || $time < $start) {
+                    continue;
+                }
+                $before = $time;
+                if ($values['temperature_c'] !== null) {
+                    $weather['temperature_min'] = min($weather['temperature_min'] ?? $values['temperature_c'], $values['temperature_c']);
+                    $weather['temperature_max'] = max($weather['temperature_max'] ?? $values['temperature_c'], $values['temperature_c']);
+                }
+                if ($values['wind_ms'] !== null) {
+                    $windSum += $values['wind_ms'];
+                    $windCount++;
+                }
+                if ($values['gust_ms'] !== null && $values['gust_ms'] > ($weather['gust']['gust_ms'] ?? -1)) {
+                    $weather['gust'] = $values;
+                }
+                if ($values['rain_mm_h'] !== null) {
+                    $weather['rain_max'] = max($weather['rain_max'] ?? 0, $values['rain_mm_h']);
+                }
+                $slots[intdiv(($time - $start) * self::WEATHER_SLOTS, $end - $start)] = $values;
+            }
+            if (count($readings) < self::WEATHER_PAGE || $before >= $until) {
+                break;
+            }
+            if ($page === self::WEATHER_MAX_PAGES) {
+                $weather['incomplete_from'] = self::utc($before);
+                break;
+            }
+            $until = $before;
+        }
+        $weather['wind_mean'] = $windCount > 0 ? $windSum / $windCount : null;
+
+        ksort($slots);
+        $slots = array_values($slots);
+        $rows = min(count($slots), self::WEATHER_ROWS);
+        for ($i = 0; $i < $rows; $i++) {
+            $weather['rows'][] = $slots[$rows === 1 ? 0 : (int) round($i * (count($slots) - 1) / ($rows - 1))];
+        }
+        return $weather;
+    }
+
+    private static function utc(int $time): string {
+        return gmdate('Y-m-d\TH:i:s\Z', $time);
     }
 
     private static function sanitizeExternalError(string $message): string {

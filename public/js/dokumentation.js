@@ -36,10 +36,13 @@
         return document.querySelector('meta[name="csrf-token"]').content;
     }
 
+    async function fetchPage() {
+        return new DOMParser().parseFromString(await (await fetch(window.location.href)).text(), 'text/html');
+    }
+
     // The server forgets the token after a while without requests, the login lasts longer
     async function renewCsrfToken() {
-        const html = await (await fetch(window.location.href)).text();
-        const meta = new DOMParser().parseFromString(html, 'text/html').querySelector('meta[name="csrf-token"]');
+        const meta = (await fetchPage()).querySelector('meta[name="csrf-token"]');
         if (!meta) return false;
         document.querySelector('meta[name="csrf-token"]').content = meta.content;
         document.querySelectorAll('input[name="csrf_token"]').forEach(input => { input.value = meta.content; });
@@ -79,6 +82,7 @@
         }
         const error = new Error((data.error && data.error.message) || `Der Server meldet einen Fehler (${response.status}).`);
         error.unanswered = !data.error; // e.g. a gateway timeout
+        error.code = code;
         throw error;
     }
 
@@ -113,6 +117,8 @@
     // Entries come newest first
     async function loadLog() {
         const entries = await request(logUrl);
+        // An entry saved while waiting is already in the table, but not in this answer
+        if (entries.length && Number(entries[0].zeilennummer) < lastLine) return entries;
         const rows = entries.map(createRow);
         tbody.replaceChildren(...(newestFirst ? rows : rows.reverse()));
         lastLine = entries.length ? Number(entries[0].zeilennummer) : 0;
@@ -152,6 +158,7 @@
     });
 
     // ---- Drones ----
+    let logWeather = async () => {}; // Set below if UAV-BOS is active
     const field = (card, name) => card.querySelector('.' + name);
 
     function readCrew(card) {
@@ -292,6 +299,8 @@
             renderCard(card);
         }, 1500);
         if (start && dashboardEnabled) sendFlight(card, crew, start, now);
+        // Without a message: the start is logged, and the weather line shows a failure
+        if (!start) logWeather().catch(() => {});
     }
 
     async function sendFlight(card, crew, start, end) {
@@ -359,6 +368,7 @@
     const textEntry = document.getElementById('textEntry');
     if (form) {
         const button = form.querySelector('button');
+        const label = button.textContent;
         const message = document.getElementById('entry-message');
         const fitHeight = () => {
             textEntry.style.height = 'auto';
@@ -382,6 +392,9 @@
                 await saveEntry(text);
                 textEntry.value = '';
                 announce('Eingetragen');
+                // On phones the live situation may be between the field and the new row
+                button.textContent = 'Eingetragen';
+                setTimeout(() => { button.textContent = label; }, 2000);
             } catch (error) {
                 showMessage(message, error.message);
             }
@@ -392,7 +405,7 @@
         });
     }
 
-    // ---- UAV-BOS: mission and flight heights ----
+    // ---- UAV-BOS: mission, flight heights, live situation and weather ----
     const uavBos = document.getElementById('uavbos');
     if (uavBos) {
         const select = document.getElementById('uavbos-mission');
@@ -401,6 +414,19 @@
         const message = document.getElementById('uavbos-message');
         const mission = () => document.body.dataset.uavbosMission;
         let polling = false;
+
+        // Settings of the operation. An answer that was on its way during a change is outdated
+        let settingsVersion = 0;
+        let saving = 0;
+        const save = async (action, body, seconds) => {
+            settingsVersion++;
+            saving++;
+            try {
+                return await request(`/api/v1/uavbos/${einsatzId}/${action}`, body, seconds);
+            } finally {
+                saving--;
+            }
+        };
 
         const showHeights = heights => cards.forEach(card => {
             const height = heights[card.dataset.uavbosDevice];
@@ -427,6 +453,26 @@
             polling = false;
         };
 
+        const selectMission = () => {
+            if (mission() && !Array.from(select.options).some(option => option.value === mission())) {
+                select.add(new Option('Ausgewählte Mission (nicht mehr verfügbar)', mission()));
+            }
+            select.value = mission();
+        };
+
+        const setMission = id => {
+            const untouched = !select.disabled && select.value === mission();
+            document.body.dataset.uavbosMission = id;
+            if (untouched) selectMission();
+            state.textContent = id ? 'Mission ausgewählt' : 'keine Mission';
+            showMessage(message, '');
+            showHeights({});
+            clearDrones('');
+            renderLive();
+            pollHeights();
+            refresh();
+        };
+
         // Loaded on demand, so that a slow service does not delay the page
         let loaded = false;
         uavBos.addEventListener('toggle', async () => {
@@ -436,10 +482,7 @@
                 const missions = await request('/api/v1/uavbos/missions', undefined, 40);
                 select.replaceChildren(new Option('Keine Mission', ''), ...missions.map(item =>
                     new Option(`${item.label} (${item.started_at}${item.active ? ', läuft' : ''})`, item.id)));
-                if (mission() && !missions.some(item => item.id === mission())) {
-                    select.add(new Option('Ausgewählte Mission (nicht mehr verfügbar)', mission()));
-                }
-                select.value = mission();
+                selectMission();
                 select.disabled = saveButton.disabled = false;
                 showMessage(message, '');
             } catch (error) {
@@ -452,20 +495,319 @@
         saveButton.addEventListener('click', async () => {
             saveButton.disabled = true;
             try {
-                const result = await request(`/api/v1/uavbos/${einsatzId}/mission`, { mission_id: select.value }, 40);
-                document.body.dataset.uavbosMission = result.mission_id || '';
-                state.textContent = result.mission_id ? 'ausgewählt' : 'keine ausgewählt';
-                showMessage(message, '');
-                if (!result.mission_id) showHeights({});
-                pollHeights();
+                const result = await save('mission', { mission_id: select.value }, 40);
+                setMission(result.mission_id || '');
             } catch (error) {
                 showMessage(message, `Die Mission wurde nicht gespeichert. ${error.message}`);
             }
             saveButton.disabled = false;
         });
 
+        // -- Live situation: every 10 seconds while it is visible --
+        const LIVE_INTERVAL = 10000;
+        const SETTINGS_INTERVAL = 60000; // Weather and changes of other devices
+        const LIVE_MAX_AGE = 30000; // One lost answer is normal with bad reception
+        const WEATHER_MAX_AGE = 180000;
+        const live = document.getElementById('live');
+        const liveToggle = document.getElementById('live-toggle');
+        const liveNote = document.getElementById('live-note');
+        const liveTime = document.getElementById('live-time');
+        const mapBox = document.getElementById('live-map');
+        const droneBox = document.getElementById('live-drones');
+        const weatherLine = document.getElementById('weather');
+        const weatherOn = document.getElementById('weather-on');
+        let liveVisible = live.dataset.visible === '1';
+        let station = weatherOn.dataset.station;
+        let operation = null;
+        let map = null;
+        let mapLoading = false;
+        let requested = false;
+        let due = true;
+        let ended = false;
+        let lastRequest = 0;
+        let dronesAt = 0; // 0 = no drones are shown
+        let weatherAt = Date.now();
+        let liveError = '';
+
+        const liveShown = () => liveVisible && mission() !== '' && !ended;
+
+        // The outage is announced once, the regular updates never
+        const showLiveNote = text => {
+            if (text && text !== liveNote.textContent) announce(text);
+            showMessage(liveNote, text);
+        };
+
+        const clearDrones = note => {
+            dronesAt = 0;
+            droneBox.replaceChildren();
+            if (map && operation) map.update({ operation, drones: [] });
+            liveTime.textContent = note || ended ? '' : 'Wird geladen…';
+            showLiveNote(note);
+        };
+
+        const renderLive = () => {
+            const shown = liveShown();
+            const appeared = shown && document.getElementById('live-body').hidden;
+            live.hidden = mission() === '';
+            document.getElementById('live-body').hidden = !shown;
+            document.getElementById('log-area').classList.toggle('with-live', shown);
+            liveToggle.textContent = liveVisible ? 'Live-Lage ausblenden' : 'Live-Lage einblenden';
+            if (!shown) clearDrones('');
+            else if (appeared && map) map.resize();
+        };
+
+        // Not in the page itself: a slow map library must not delay the log
+        const showMap = async data => {
+            if (map) {
+                map.update(data);
+                return;
+            }
+            if (mapLoading) return;
+            mapLoading = true;
+            try {
+                if (!window.L) {
+                    await new Promise((resolve, reject) => {
+                        const script = document.createElement('script');
+                        script.src = live.dataset.leaflet;
+                        script.onload = resolve;
+                        script.onerror = () => { script.remove(); reject(new Error()); };
+                        document.head.append(script);
+                    });
+                }
+                // Hidden or without a mission in the meantime
+                if (liveShown() && dronesAt) {
+                    mapBox.replaceChildren();
+                    map = LiveMap.create(mapBox);
+                    map.update(data);
+                }
+            } catch (error) {
+                const text = document.createElement('p');
+                text.className = 'empty';
+                text.textContent = 'Die Karte konnte nicht geladen werden. Es wird weiter versucht.';
+                mapBox.replaceChildren(text);
+            }
+            mapLoading = false;
+        };
+
+        const showLive = data => {
+            liveError = '';
+            dronesAt = Date.now();
+            showLiveNote('');
+            liveTime.textContent = `Stand ${new Date().toLocaleTimeString('de-DE')} Uhr`;
+            if (data.drones.length) LiveMap.renderDrones(droneBox, data);
+            else droneBox.textContent = 'Der Mission ist in UAV-BOS keine Drohne zugeordnet.';
+            showMap(data);
+        };
+
+        const liveFailed = text => {
+            liveError = `${text.replace(/[.\s]+$/, '')}. Positionen und Akkustände erscheinen wieder, sobald neue Daten kommen.`;
+            if (liveShown() && !dronesAt) clearDrones(liveError);
+        };
+
+        const operationEnded = () => {
+            ended = true;
+            renderLive();
+            weatherLine.hidden = true;
+            liveToggle.hidden = true;
+            const text = 'Der Einsatz wurde auf einem anderen Gerät abgeschlossen. Lade die Seite neu.';
+            showMessage(live.hidden ? document.getElementById('page-message') : document.getElementById('live-message'), text);
+        };
+
+        const applyLive = (data, withDrones) => {
+            if (!data.operation.running) {
+                operationEnded();
+                return;
+            }
+            operation = data.operation;
+            if (data.mission_linked !== (mission() !== '')) {
+                // Changed on another device. Only the page itself knows the ID
+                if (!data.mission_linked) setMission('');
+                else fetchPage().then(page => {
+                    const id = page.body.dataset.uavbosMission;
+                    if (id && !mission() && !saving) setMission(id);
+                }).catch(() => { /* again at the next return to the page */ });
+            }
+            liveVisible = data.live_visible;
+            station = data.weather_station_id || '';
+            renderLive();
+            renderWeatherForm();
+            if (station && !data.weather_loading) {
+                weatherAt = Date.now();
+                weatherLine.textContent = LiveMap.weatherText(data.weather)
+                    || 'Wetter: UAV-BOS liefert keine Werte. Prüfe dort die Station und das Recht weather:read.';
+            }
+            if (!liveShown() || !data.mission_linked || !withDrones || data.loading) return;
+            if (data.error) liveFailed(data.error);
+            else showLive(data);
+        };
+
+        const fetchLive = async () => {
+            const version = settingsVersion;
+            requested = true;
+            due = false;
+            lastRequest = Date.now();
+            try {
+                if (!window.LiveMap) throw new Error('Die Seite wurde nicht vollständig geladen. Lade sie neu.');
+                const withDrones = liveShown();
+                const data = await request(`/api/v1/live/${einsatzId}${withDrones ? '' : '?drones=0'}`, undefined, 35);
+                if (version === settingsVersion) applyLive(data, withDrones);
+                // Changed meanwhile, or just switched on by another device
+                if (version !== settingsVersion || (liveShown() && !withDrones)) due = true;
+            } catch (error) {
+                liveFailed(error.message);
+            }
+            requested = false;
+        };
+
+        // Once per second
+        const tick = () => {
+            const age = since => Math.abs(Date.now() - since); // The clock may be set back
+            if (dronesAt && age(dronesAt) > LIVE_MAX_AGE) clearDrones(liveError);
+            if (station && age(weatherAt) > WEATHER_MAX_AGE) weatherLine.textContent = 'Wetter: zurzeit keine Verbindung.';
+            if (requested || saving || ended || document.hidden) return;
+            const interval = liveShown() ? LIVE_INTERVAL : SETTINGS_INTERVAL;
+            if (due || age(lastRequest) >= interval) fetchLive();
+        };
+        const refresh = () => {
+            due = true;
+            tick();
+        };
+
+        liveToggle.addEventListener('click', async () => {
+            if (liveToggle.getAttribute('aria-disabled') === 'true') return;
+            const visible = !liveVisible;
+            const liveMessage = document.getElementById('live-message');
+            liveToggle.setAttribute('aria-disabled', 'true');
+            showMessage(liveMessage, '');
+            try {
+                await save('settings', { live_visible: visible });
+                liveVisible = visible;
+                renderLive();
+                if (visible) refresh();
+            } catch (error) {
+                showMessage(liveMessage, `Die Live-Lage wurde nicht ${visible ? 'eingeblendet' : 'ausgeblendet'}. ${error.message}`);
+            }
+            liveToggle.removeAttribute('aria-disabled');
+        });
+
+        // -- Weather --
+        const stationSelect = document.getElementById('weather-station');
+        const weatherMessage = document.getElementById('weather-message');
+        const weatherProgress = document.getElementById('weather-progress');
+        let stations = null;
+        let choosing = false; // Checked, but none of several stations selected yet
+        let weatherBusy = false;
+
+        const renderWeatherForm = () => {
+            weatherLine.hidden = !station;
+            if (weatherBusy) return;
+            if (station) choosing = false;
+            weatherOn.checked = station !== '' || choosing;
+            document.getElementById('weather-choice').hidden = !weatherOn.checked || !stations || stations.length < 2;
+            if (!stations || document.activeElement === stationSelect) return;
+            stationSelect.replaceChildren(new Option('Bitte wählen', ''), ...stations.map(item => new Option(item.name, item.id)));
+            if (station && !stations.some(item => item.id === station)) {
+                stationSelect.add(new Option('Ausgewählte Station (nicht mehr verfügbar)', station));
+            }
+            stationSelect.value = station;
+        };
+
+        const loadStations = async () => {
+            if (!stations || !stations.length) stations = await request('/api/v1/uavbos/weather-stations', undefined, 40);
+            return stations;
+        };
+
+        const announceWeather = () => showMessage(weatherMessage, 'Die Wetterstation liefert gerade keine aktuellen Werte. Im Protokoll fehlt deshalb der Wettereintrag.');
+
+        logWeather = async () => {
+            // Also if it seems to be off here, another device may have switched it on
+            const result = await request(`/api/v1/uavbos/${einsatzId}/weather`, {}, 40);
+            if (result.entry) await loadLog();
+            else if (result.available === false) announceWeather();
+            if (!station) refresh();
+        };
+
+        const saveStation = async id => {
+            try {
+                await save('settings', { weather_station_id: id });
+            } catch (error) {
+                showMessage(weatherMessage, `Die Wetterstation wurde nicht ${id ? 'eingeschaltet' : 'ausgeschaltet'}. ${error.message}`);
+                return;
+            }
+            station = id;
+            choosing = false;
+            if (!id) return;
+            weatherAt = Date.now();
+            weatherLine.textContent = 'Wetter wird geladen…';
+            logWeather()
+                .catch(error => showMessage(weatherMessage, `Das Wetter wurde nicht ins Protokoll eingetragen. ${error.message}`))
+                .then(refresh);
+        };
+
+        // One change at a time, the controls keep the focus
+        const changeWeather = async (progress, action) => {
+            weatherBusy = true;
+            showMessage(weatherMessage, '');
+            showMessage(weatherProgress, progress);
+            await action();
+            weatherBusy = false;
+            showMessage(weatherProgress, '');
+            renderWeatherForm();
+        };
+
+        weatherOn.addEventListener('change', () => {
+            if (weatherBusy) {
+                weatherOn.checked = !weatherOn.checked;
+                return;
+            }
+            if (!weatherOn.checked) {
+                choosing = false;
+                if (station) changeWeather('Wird gespeichert…', () => saveStation(''));
+                else renderWeatherForm();
+                return;
+            }
+            changeWeather('Wetterstationen werden geladen…', async () => {
+                try {
+                    await loadStations();
+                } catch (error) {
+                    showMessage(weatherMessage, error.code === 'WEATHER_FORBIDDEN'
+                        ? 'Dem API-Key fehlt das Recht weather:read. Lass es in UAV-BOS freischalten und versuche es dann noch einmal.'
+                        : `Die Wetterstationen konnten nicht geladen werden. ${error.message} Versuche es noch einmal.`);
+                    return;
+                }
+                if (!stations.length) showMessage(weatherMessage, 'In UAV-BOS gibt es keine Wetterstation. Lege dort eine an und versuche es noch einmal.');
+                else if (stations.length === 1) await saveStation(stations[0].id);
+                else choosing = true;
+            });
+        });
+
+        stationSelect.addEventListener('change', () => {
+            if (weatherBusy || !stationSelect.value) {
+                stationSelect.value = station;
+                return;
+            }
+            changeWeather('Wird gespeichert…', () => saveStation(stationSelect.value));
+        });
+
+        // For the choice between several stations
+        uavBos.addEventListener('toggle', () => {
+            if (uavBos.open && station && !stations) loadStations().then(renderWeatherForm).catch(() => { /* switching off still works */ });
+        });
+
+        // Another device may have changed the settings
+        const returned = () => {
+            // Both events come together
+            if (!document.hidden && !requested && Math.abs(Date.now() - lastRequest) > 500) refresh();
+        };
+        document.addEventListener('visibilitychange', returned);
+        window.addEventListener('focus', returned);
+
         pollHeights();
         setInterval(pollHeights, 60000);
+        // The page itself is up to date
+        due = liveShown() || station !== '';
+        tick();
+        setInterval(tick, 1000);
     }
 
     // ---- PDF and completion ----

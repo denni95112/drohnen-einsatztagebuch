@@ -5,6 +5,7 @@
  * const map = LiveMap.create(element);   // element needs a height (CSS)
  * map.update(data);                      // data of GET /api/v1/live/{id}
  * map.resize();                          // after the element became visible or changed its size
+ * map.destroy();                         // before the element is removed
  * LiveMap.renderDrones(element, data);   // cards with height, battery and age of the data
  * LiveMap.weatherText(data.weather);     // short text or ''
  */
@@ -46,7 +47,7 @@ window.LiveMap = (function () {
     function create(container) {
         if (typeof L === 'undefined') {
             container.replaceChildren(element('p', 'empty', 'Die Karte konnte nicht geladen werden. Lade die Seite neu.'));
-            return { update() {}, resize() {} };
+            return { update() {}, resize() {}, destroy() {} };
         }
         container.classList.add('live-map');
         const map = L.map(container, { zoomControl: true }).setView([51.1657, 10.4515], 6);
@@ -73,12 +74,23 @@ window.LiveMap = (function () {
         });
         map.addControl(new FitControl());
         map.on('dragstart', () => { follow = false; });
-        container.addEventListener('wheel', () => { follow = false; }, { passive: true });
+        // Every way to zoom by hand. Zooming by fit() must not count, so no Leaflet events
+        ['wheel', 'dblclick'].forEach(name => container.addEventListener(name, () => { follow = false; }, { passive: true }));
+        container.addEventListener('touchstart', event => { if (event.touches.length > 1) follow = false; }, { passive: true });
+        container.addEventListener('keydown', event => { if (/^([+\-=]|Arrow.*)$/.test(event.key)) follow = false; });
         container.addEventListener('click', event => { if (event.target.closest('.leaflet-control-zoom')) follow = false; });
+
+        const labelSpace = () => Math.min(170, Math.round(container.offsetWidth * 0.45));
+
+        function isInView(position) {
+            const point = map.latLngToContainerPoint(position);
+            return point.x > 12 && point.y > 12 && point.x < container.offsetWidth - labelSpace() * 0.8 && point.y < container.offsetHeight - 12;
+        }
 
         function fit() {
             if (!shown.length || !container.offsetWidth) return;
-            map.fitBounds(L.latLngBounds(shown), { padding: [46, 46], maxZoom: 17 });
+            // The label is on the right of the point
+            map.fitBounds(L.latLngBounds(shown), { paddingTopLeft: [40, 46], paddingBottomRight: [labelSpace(), 46], maxZoom: 17 });
         }
 
         function droneIcon(drone) {
@@ -101,6 +113,9 @@ window.LiveMap = (function () {
                     place.setLatLng(position);
                 }
                 shown.push(position);
+            } else if (place) {
+                place.remove();
+                place = null;
             }
 
             const present = new Set();
@@ -129,11 +144,11 @@ window.LiveMap = (function () {
                 layers.delete(key);
             }));
 
-            if (follow && shown.length && !shown.every(position => map.getBounds().pad(-0.08).contains(position))) fit();
+            if (follow && shown.length && !shown.every(isInView)) fit();
             else if (follow && shown.length && map.getZoom() < 10) fit();
         }
 
-        return { update, resize() { map.invalidateSize(); if (follow) fit(); } };
+        return { update, resize() { map.invalidateSize(); if (follow) fit(); }, destroy() { map.remove(); } };
     }
 
     function renderDrones(container, data) {

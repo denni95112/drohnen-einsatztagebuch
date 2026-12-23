@@ -11,7 +11,8 @@ use App\Services\ReadTokenService;
  */
 class LiveController extends BaseController {
     /**
-     * GET /api/v1/live/{id}, with login or with the token of the monitor link
+     * GET /api/v1/live/{id}, with login or with the token of the monitor link.
+     * ?drones=0 leaves out the telemetry, if only settings and weather are needed.
      */
     public function show($einsatzId): void {
         if (!ReadTokenService::isValid($einsatzId, $_GET['token'] ?? null, ReadTokenService::MONITOR)) {
@@ -25,7 +26,7 @@ class LiveController extends BaseController {
         // Release the session lock, a slow answer of UAV-BOS must not block other requests
         session_write_close();
         header('Cache-Control: no-store');
-        $this->success(LiveSituationService::get($einsatz));
+        $this->success(LiveSituationService::get($einsatz, ($_GET['drones'] ?? '1') !== '0'));
     }
 
     /**

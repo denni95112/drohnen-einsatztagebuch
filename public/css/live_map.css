@@ -1,6 +1,7 @@
 /* Live situation: map and drone cards (log page and situation monitor) */
 .live-map { min-height: 260px; z-index: 0; background: var(--sunken); }
-.live-map .live-map-fit { background: var(--surface); }
+.live-map .live-map-fit { background: var(--surface); font-family: var(--text); }
+.live-map .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
 .live-place { width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 4px solid #AE2219; background: #FFFFFF; box-shadow: 0 0 0 2px #FFFFFF; }
 .live-drone { position: absolute; display: flex; align-items: center; gap: 6px; transform: translate(-9px, -50%); white-space: nowrap; }
 .live-drone i { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 3px solid #FFFFFF; background: #1565C0; box-shadow: 0 1px 5px rgb(0 0 0 / .5); }

@@ -14,8 +14,9 @@ class PdfReportTemplate {
      * @param array<int, array<string, mixed>> $entries
      * @param array<string, mixed> $config
      * @param array<string, mixed>|null $uavBosData
+     * @param array<string, mixed>|null $weather Without a weather station null
      */
-    public static function render(array $einsatz, array $personal, array $entries, array $config, ?array $uavBosData, ?string $uavBosError, bool $useAppFont = true): string {
+    public static function render(array $einsatz, array $personal, array $entries, array $config, ?array $uavBosData, ?string $uavBosError, bool $useAppFont = true, ?array $weather = null): string {
         $html = '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><title>'
             . self::e('Einsatzbericht ' . $einsatz['einsatznummer']) . '</title><style>' . self::css($useAppFont) . '</style></head><body>';
         $html .= self::head($einsatz, $config);
@@ -30,6 +31,9 @@ class PdfReportTemplate {
         ]);
         $html .= self::people($personal);
         $html .= self::log($entries);
+        if ($weather !== null) {
+            $html .= self::weather($weather);
+        }
         if ($uavBosData !== null || $uavBosError !== null) {
             $html .= self::uavBos($uavBosData, $uavBosError);
         }
@@ -179,6 +183,49 @@ CSS;
                 . '</td><td>' . nl2br(self::e($entry['text'])) . '</td></tr>';
         }
         return $html . '</tbody></table>';
+    }
+
+    private static function weather(array $weather): string {
+        $html = '<h2>Wetter</h2>';
+        if ($weather['error'] !== null) {
+            return $html . self::problem('Die Wetterdaten aus UAV-BOS konnten nicht geladen werden.', $weather['error']);
+        }
+        $html .= '<div class="keyword">' . self::e($weather['station']) . '</div>';
+        $rows = $weather['rows'];
+        if ($rows === []) {
+            return $html . '<p class="muted">Die Wetterstation hat während des Einsatzes keine Messwerte geliefert.</p>';
+        }
+        if ($weather['incomplete_from'] !== null) {
+            $html .= '<p class="notice">Der Einsatz ist sehr lang. Ausgewertet sind nur die Messwerte ab ' . self::e(self::dateTime($weather['incomplete_from'])) . '.</p>';
+        }
+        $first = self::local($rows[0]['observed_at']);
+        $last = self::local($rows[count($rows) - 1]['observed_at']);
+        // Dates only matter if the operation lasted past midnight
+        $timeFormat = $first->format('Ymd') === $last->format('Ymd') ? 'H:i' : 'd.m. H:i';
+        $html .= self::facts([
+            'Temperatur' => $weather['temperature_min'] === null ? '' : ($weather['temperature_min'] < $weather['temperature_max']
+                ? self::measured($weather['temperature_min'], '') . ' bis ' : '') . self::measured($weather['temperature_max'], ' °C'),
+            'Mittlerer Wind' => $weather['wind_mean'] === null ? '' : self::measured($weather['wind_mean'], ' m/s'),
+            'Stärkste Böe' => empty($weather['gust']['gust_ms']) ? '' : self::measured($weather['gust']['gust_ms'], ' m/s')
+                . ', ' . self::local($weather['gust']['observed_at'])->format($timeFormat) . ' Uhr',
+            'Regen' => $weather['rain_max'] === null ? '' : ($weather['rain_max'] > 0 ? 'bis ' . self::measured($weather['rain_max'], ' mm/h') : 'keiner'),
+        ]);
+        $html .= '<table class="list"><thead><tr><th>Uhrzeit</th><th class="number">Temperatur</th><th class="number">Wind</th><th>Windrichtung</th><th class="number">Böen</th><th class="number">Regen</th></tr></thead><tbody>';
+        foreach ($rows as $row) {
+            $calm = $row['wind_ms'] !== null && $row['wind_ms'] < 0.1;
+            $html .= '<tr><td class="time">' . self::local($row['observed_at'])->format($timeFormat) . '</td>'
+                . '<td class="number">' . self::measured($row['temperature_c'], ' °C') . '</td>'
+                . '<td class="number">' . self::measured($row['wind_ms'], ' m/s') . '</td>'
+                . '<td>' . self::e($calm ? 'windstill' : ($row['wind_direction'] !== null ? 'aus ' . $row['wind_direction'] : '–')) . '</td>'
+                . '<td class="number">' . self::measured($row['gust_ms'], ' m/s') . '</td>'
+                . '<td class="number">' . self::measured($row['rain_mm_h'], ' mm/h') . '</td></tr>';
+        }
+        return $html . '</tbody></table>';
+    }
+
+    private static function measured(?float $value, string $unit): string {
+        // PHP 7 would print "-0,0"
+        return $value === null ? '–' : number_format(round($value, 1) + 0.0, 1, ',', '.') . $unit;
     }
 
     private static function uavBos(?array $data, ?string $error): string {

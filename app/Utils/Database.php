@@ -57,7 +57,14 @@ class Database {
     
     private function addColumnIfMissing(string $table, string $column, string $definition): void {
         if (!in_array($column, $this->getColumns($table), true)) {
-            $this->db->exec("ALTER TABLE {$table} ADD COLUMN {$column} {$definition}");
+            try {
+                $this->db->exec("ALTER TABLE {$table} ADD COLUMN {$column} {$definition}");
+            } catch (PDOException $e) {
+                // Right after an update another request may have added it in the meantime
+                if (!in_array($column, $this->getColumns($table), true)) {
+                    throw $e;
+                }
+            }
         }
     }
     

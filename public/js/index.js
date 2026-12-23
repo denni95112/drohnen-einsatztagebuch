@@ -1,4 +1,4 @@
-// Start page: running operation time and link to the read-only view
+// Start page: running operation time and links to the read-only view and the monitor
 
 function updateClock() {
     const clock = document.querySelector('[data-since]');
@@ -8,9 +8,7 @@ function updateClock() {
     clock.textContent = `${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
 }
 
-async function copyReadLink() {
-    const input = document.getElementById('read-link');
-    const status = document.getElementById('copy-status');
+async function copyLink(input, status) {
     let copied = false;
     try {
         await navigator.clipboard.writeText(input.value);
@@ -29,6 +27,8 @@ async function copyReadLink() {
 document.addEventListener('DOMContentLoaded', () => {
     updateClock();
     setInterval(updateClock, 1000);
-    const button = document.getElementById('copy-read-link');
-    if (button) button.addEventListener('click', copyReadLink);
+    [['copy-read-link', 'read-link', 'copy-status'], ['copy-monitor-link', 'monitor-link', 'copy-monitor-status']].forEach(([buttonId, inputId, statusId]) => {
+        const button = document.getElementById(buttonId);
+        if (button) button.addEventListener('click', () => copyLink(document.getElementById(inputId), document.getElementById(statusId)));
+    });
 });

@@ -4,8 +4,10 @@
  */
 require_once dirname(__DIR__, 2) . '/bootstrap.php';
 
+use App\Controllers\UavBosController;
 use App\Services\AuthService;
 use App\Services\DashboardApiService;
+use App\Services\UavBosApiService;
 use App\Models\Personal;
 use App\Utils\Validator;
 
@@ -14,6 +16,7 @@ requireCSRFToken();
 
 $config = include dirname(__DIR__, 2) . '/config/config.php';
 $dashboardApiManaged = DashboardApiService::isApiEnabled();
+$uavBosEnabled = UavBosApiService::isEnabled();
 
 if (isset($_POST['einsatz_starten'])) {
     if ($dashboardApiManaged) {
@@ -63,6 +66,11 @@ if (isset($_POST['einsatz_starten'])) {
         'dokumentierende_id' => $dokumentierende_id,
         'startzeit' => date('Y-m-d H:i:s')
     ];
+    // Not checked against UAV-BOS: the start must not wait for an external service
+    $missionId = $_POST['uavbos_mission_id'] ?? '';
+    if ($uavBosEnabled && is_string($missionId) && UavBosController::isUuid($missionId)) {
+        $einsatzData['uavbos_mission_id'] = $missionId;
+    }
     
     $einsatz_id = $einsatzModel->create($einsatzData);
 
@@ -112,7 +120,8 @@ $einsatzarten = ["Personensuche", "Brandeinsatz", "Erkundung", "Öl auf Gewässe
     <script src="<?= getVersionedAsset('vendor/leaflet/leaflet.js') ?>"></script>
     <script>
         window.neuerEinsatzConfig = {
-            dashboardApi: <?= $dashboardApiManaged ? 'true' : 'false' ?>
+            dashboardApi: <?= $dashboardApiManaged ? 'true' : 'false' ?>,
+            uavBos: <?= $uavBosEnabled ? 'true' : 'false' ?>
         };
     </script>
     <script src="<?= getVersionedAsset('js/neuer_einsatz.js') ?>" defer></script>
@@ -134,10 +143,25 @@ $einsatzarten = ["Personensuche", "Brandeinsatz", "Erkundung", "Öl auf Gewässe
         </p>
     <?php endif; ?>
 
+    <?php if ($uavBosEnabled): ?>
+        <section class="card pad mission-card" aria-labelledby="mission-title">
+            <div class="page-title">
+                <h2 id="mission-title">Mission aus UAV-BOS</h2>
+                <button type="button" class="btn btn-small" id="mission-reload" hidden>Neu laden</button>
+            </div>
+            <div class="mission-list" id="mission-list" role="group" aria-labelledby="mission-title" hidden></div>
+            <p class="hint" id="mission-status" role="status">Laufende Missionen werden geladen…</p>
+            <button type="button" class="btn btn-small mission-clear" id="mission-clear" hidden>Auswahl aufheben</button>
+        </section>
+    <?php endif; ?>
+
     <form method="post" action="/public/index.php?page=neuer_einsatz" class="card pad" id="new-operation-form">
         <?= csrfField() ?>
         <input type="hidden" id="gps_lat" name="gps_lat">
         <input type="hidden" id="gps_lng" name="gps_lng">
+        <?php if ($uavBosEnabled): ?>
+        <input type="hidden" id="uavbos_mission_id" name="uavbos_mission_id" autocomplete="off">
+        <?php endif; ?>
         <div class="form">
             <div class="field" role="radiogroup" aria-labelledby="art-label">
                 <span class="label" id="art-label">Art des Einsatzes</span>

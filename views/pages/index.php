@@ -5,6 +5,8 @@
 $laeuft = $aktueller && empty($aktueller['endzeit']);
 $readToken = $aktueller ? \App\Services\ReadTokenService::getToken($aktueller['id']) : '';
 $readUrl = $readToken !== '' ? \App\Services\QRCodeService::generateReadOnlyUrl((int)$aktueller['id']) : '';
+$monitorToken = $laeuft ? \App\Services\ReadTokenService::getToken($aktueller['id'], \App\Services\ReadTokenService::MONITOR) : '';
+$monitorUrl = $monitorToken !== '' ? getBaseUrl() . '/public/index.php?page=lagemonitor&einsatz_id=' . (int)$aktueller['id'] . '&token=' . $monitorToken : '';
 $anzahlText = $anzahlEintraege === 1 ? '1 Protokolleintrag' : $anzahlEintraege . ' Protokolleinträge';
 ?>
 <!DOCTYPE html>
@@ -67,6 +69,25 @@ $anzahlText = $anzahlEintraege === 1 ? '1 Protokolleintrag' : $anzahlEintraege .
                     <a class="btn" href="<?= htmlspecialchars($readUrl) ?>">Lese-Modus öffnen</a>
                 </div>
                 <p class="hint" id="copy-status" role="status" hidden></p>
+            </div>
+        </section>
+        <?php endif; ?>
+
+        <?php if ($monitorUrl !== ''): ?>
+        <section class="card pad share">
+            <img class="qr" src="/api/v1/qr?data=<?= urlencode($monitorUrl) ?>" width="176" height="176" alt="QR-Code für den Lagemonitor">
+            <div class="stack">
+                <div>
+                    <h2>Lagemonitor teilen</h2>
+                    <p class="sub">Karte, Drohnen, Wetter und Protokoll auf einer Seite, zum Beispiel für den Einsatzleitwagen.</p>
+                </div>
+                <p class="note note-air">Dieser Link zeigt ohne Anmeldung auch die Live-Positionen eurer Drohnen. Die Live-Daten enden, sobald du den Einsatz abschließt.</p>
+                <input type="text" id="monitor-link" value="<?= htmlspecialchars($monitorUrl) ?>" readonly aria-label="Link zum Lagemonitor">
+                <div class="actions">
+                    <button type="button" class="btn" id="copy-monitor-link">Link kopieren</button>
+                    <a class="btn" href="<?= htmlspecialchars($monitorUrl) ?>">Lagemonitor öffnen</a>
+                </div>
+                <p class="hint" id="copy-monitor-status" role="status" hidden></p>
             </div>
         </section>
         <?php endif; ?>

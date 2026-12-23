@@ -12,16 +12,23 @@ class LiveSituationService {
     private const TELEMETRY_TTL = 8;
     private const DEVICES_TTL = 60;
     private const WEATHER_TTL = 60;
+    private const ERROR_TTL = 6;
+    private const REQUEST_TIMEOUT = 5;
+    private const DRONES_BUDGET = 12; // seconds for the telemetry of all drones
     private const TELEMETRY_MAX_AGE = 120;
     private const WEATHER_MAX_AGE = 1800;
     private const LOG_ENTRIES = 8;
     private const WIND_NAMES = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
 
     /**
+     * "loading": another request is just getting the first answer, so nothing is known yet.
+     * Reasons of errors stay in the server log, viewers without login get this data too.
+     *
      * @param array<string, mixed> $einsatz
      * @return array<string, mixed>
      */
-    public static function get(array $einsatz): array {
+    public static function get(array $einsatz, bool $withDrones = true): array {
+        UavBosApiService::setTimeout(self::REQUEST_TIMEOUT);
         $running = empty($einsatz['endzeit']);
         $result = [
             'operation' => [
@@ -42,8 +49,10 @@ class LiveSituationService {
             'live_visible' => !empty($einsatz['live_visible']),
             'weather_station_id' => $einsatz['weather_station_id'] ?: null,
             'drones' => [],
-            'weather' => null,
+            'loading' => false,
             'error' => null,
+            'weather' => null,
+            'weather_loading' => false,
             'entries' => array_map(static function (array $entry): array {
                 return ['number' => (int) $entry['zeilennummer'], 'time' => (string) $entry['zeitpunkt'], 'text' => (string) $entry['text']];
             }, array_slice((new Dokumentation())->getByEinsatzId($einsatz['id'], 'DESC'), 0, self::LOG_ENTRIES)),
@@ -52,23 +61,25 @@ class LiveSituationService {
         if (!$running || !$result['uavbos']) {
             return $result;
         }
-        if ($result['mission_linked']) {
-            $drones = self::remember('drones:' . $einsatz['uavbos_mission_id'], self::TELEMETRY_TTL, static function () use ($einsatz): array {
-                return self::loadDrones($einsatz['uavbos_mission_id']);
-            });
+        if ($result['mission_linked'] && $withDrones) {
+            $drones = self::getDrones($einsatz['uavbos_mission_id']);
             $result['drones'] = array_map([self::class, 'withAge'], $drones['value'] ?? []);
-            $result['error'] = $drones['error'];
+            $result['loading'] = $drones['loading'];
+            $result['error'] = $drones['error'] !== null ? 'UAV-BOS antwortet gerade nicht.' : null;
         }
         if ($result['weather_station_id'] !== null) {
-            $result['weather'] = self::getWeather($result['weather_station_id']);
+            $weather = self::loadWeather($result['weather_station_id']);
+            $result['weather'] = $weather['value'];
+            $result['weather_loading'] = $weather['loading'];
         }
         return $result;
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * @return array{value: mixed, error: string|null, loading: bool}
      */
-    private static function loadDrones(string $missionId): array {
+    private static function getDrones(string $missionId): array {
+        // Names and IDs only, so an old list does no harm if UAV-BOS fails for a moment
         $devices = self::remember('devices:' . $missionId, self::DEVICES_TTL, static function () use ($missionId): array {
             return array_map(static function (array $device): array {
                 return [
@@ -76,14 +87,36 @@ class LiveSituationService {
                     'name' => trim((string) (($device['name'] ?? null) ?: ($device['device']['name'] ?? null) ?: 'Drohne')),
                 ];
             }, UavBosApiService::getMissionDrones($missionId));
-        });
-        if ($devices['error'] !== null && $devices['value'] === null) {
-            throw new \RuntimeException($devices['error']);
+        }, true);
+        if ($devices['value'] === null) {
+            return $devices;
         }
+        return self::remember('drones:' . $missionId, self::TELEMETRY_TTL, static function () use ($devices): array {
+            return self::loadTelemetry($devices['value']);
+        });
+    }
+
+    /**
+     * @param array<int, array{id: string, name: string}> $devices
+     * @return array<int, array<string, mixed>>
+     */
+    private static function loadTelemetry(array $devices): array {
+        $started = microtime(true);
+        $failure = null;
+        $answers = 0;
         $drones = [];
-        foreach ($devices['value'] ?? [] as $device) {
+        foreach ($devices as $device) {
+            $sample = null;
             // Guest drones have no device record, so UAV-BOS gives no telemetry for them
-            $sample = $device['id'] !== '' ? UavBosApiService::getLatestTelemetry($device['id']) : null;
+            if ($device['id'] !== '' && microtime(true) - $started < self::DRONES_BUDGET) {
+                try {
+                    $sample = UavBosApiService::getLatestTelemetry($device['id']);
+                    $answers++;
+                } catch (\RuntimeException $e) {
+                    // One failing drone must not hide the others
+                    $failure = $e;
+                }
+            }
             // Without GPS a drone reports the position 0, 0
             $located = !empty($sample['position']['latitude']) && !empty($sample['position']['longitude']);
             $drones[] = [
@@ -92,11 +125,14 @@ class LiveSituationService {
                 'latitude' => $located ? self::number($sample['position']['latitude']) : null,
                 'longitude' => $located ? self::number($sample['position']['longitude']) : null,
                 'height_m' => self::number($sample['altitude']['height_m'] ?? null, 1),
-                'home_distance_m' => self::number($sample['position']['home_distance_m'] ?? null, 0),
+                'home_distance_m' => $located ? self::number($sample['position']['home_distance_m'] ?? null, 0) : null,
                 'battery_percent' => self::number($sample['battery']['capacity_percent'] ?? null, 0),
                 'remaining_seconds' => self::number($sample['battery']['remaining_flight_time_s'] ?? null, 0),
                 'recorded_at' => $sample['recorded_at'] ?? null,
             ];
+        }
+        if ($failure !== null && $answers === 0) {
+            throw $failure;
         }
         return $drones;
     }
@@ -112,11 +148,26 @@ class LiveSituationService {
     }
 
     /**
-     * Current weather of a station or null
+     * Current weather of a station or null. Waits if another request is just loading it.
      *
      * @return array<string, mixed>|null
      */
     public static function getWeather(string $stationId): ?array {
+        UavBosApiService::setTimeout(self::REQUEST_TIMEOUT);
+        for ($attempt = 0; $attempt < 24; $attempt++) {
+            $weather = self::loadWeather($stationId);
+            if (!$weather['loading']) {
+                return $weather['value'];
+            }
+            usleep(500000);
+        }
+        return null;
+    }
+
+    /**
+     * @return array{value: array<string, mixed>|null, error: string|null, loading: bool}
+     */
+    private static function loadWeather(string $stationId): array {
         $cached = self::remember('weather:' . $stationId, self::WEATHER_TTL, static function () use ($stationId): array {
             $name = 'Wetterstation';
             foreach (UavBosApiService::getWeatherStations() as $station) {
@@ -128,13 +179,12 @@ class LiveSituationService {
             return $reading === null ? [] : ['station' => $name] + self::weatherValues($reading);
         });
         if (empty($cached['value'])) {
-            return null;
+            return ['value' => null] + $cached;
         }
-        $weather = $cached['value'];
-        $time = strtotime((string) $weather['observed_at']);
-        $weather['age_seconds'] = $time !== false ? max(0, time() - $time) : null;
-        $weather['stale'] = $weather['age_seconds'] === null || $weather['age_seconds'] > self::WEATHER_MAX_AGE;
-        return $weather;
+        $time = strtotime((string) $cached['value']['observed_at']);
+        $cached['value']['age_seconds'] = $time !== false ? max(0, time() - $time) : null;
+        $cached['value']['stale'] = $time === false || $cached['value']['age_seconds'] > self::WEATHER_MAX_AGE;
+        return $cached;
     }
 
     /**
@@ -186,11 +236,13 @@ class LiveSituationService {
     }
 
     /**
-     * Cached answer. Only one request at a time loads a new one, the others get the old value.
+     * Cached answer. Only one request at a time loads a new one, the others get the old value
+     * or, if there is none yet, "loading".
      *
-     * @return array{value: mixed, error: string|null}
+     * @param bool $keepOld Use the last good value if loading fails
+     * @return array{value: mixed, error: string|null, loading: bool}
      */
-    private static function remember(string $key, int $ttl, callable $load): array {
+    private static function remember(string $key, int $ttl, callable $load, bool $keepOld = false): array {
         $db = Database::getInstance()->getConnection();
         $now = time();
         $read = static function () use ($db, $key): ?array {
@@ -198,28 +250,39 @@ class LiveSituationService {
             $stmt->execute([$key]);
             return $stmt->fetch(\PDO::FETCH_ASSOC) ?: null;
         };
+        $decode = static function (?array $row): array {
+            $entry = json_decode((string) ($row['value'] ?? ''), true);
+            return is_array($entry) ? ['value' => $entry['value'] ?? null, 'error' => $entry['error'] ?? null, 'loading' => false]
+                : ['value' => null, 'error' => null, 'loading' => true];
+        };
         $row = $read();
-        if ($row === null || (int) $row['fetched_at'] <= $now - $ttl) {
-            $db->prepare('INSERT OR IGNORE INTO uavbos_cache (cache_key, value, fetched_at) VALUES (?, NULL, 0)')->execute([$key]);
-            // Whoever changes the row has the job to load the new value
-            $claim = $db->prepare('UPDATE uavbos_cache SET fetched_at = ? WHERE cache_key = ? AND fetched_at <= ?');
-            $claim->execute([$now, $key, $now - $ttl]);
-            if ($claim->rowCount() === 1) {
-                try {
-                    $entry = ['value' => $load(), 'error' => null];
-                } catch (\RuntimeException $e) {
-                    error_log('UAV-BOS live: ' . $e->getMessage());
-                    // No old positions together with an error, they would look current
-                    $entry = ['value' => null, 'error' => $e->getMessage()];
-                }
-                $db->prepare('UPDATE uavbos_cache SET value = ? WHERE cache_key = ?')->execute([json_encode($entry), $key]);
-                $db->prepare('DELETE FROM uavbos_cache WHERE fetched_at < ?')->execute([$now - 86400]);
-                return $entry;
-            }
-            $row = $read();
+        if ($row !== null && (int) $row['fetched_at'] > $now - $ttl) {
+            return $decode($row);
         }
-        $entry = json_decode((string) ($row['value'] ?? ''), true);
-        return is_array($entry) ? $entry + ['value' => null, 'error' => null] : ['value' => null, 'error' => null];
+
+        $db->prepare('INSERT OR IGNORE INTO uavbos_cache (cache_key, value, fetched_at) VALUES (?, NULL, 0)')->execute([$key]);
+        // Whoever changes the row has the job to load the new value
+        $claim = $db->prepare('UPDATE uavbos_cache SET fetched_at = ? WHERE cache_key = ? AND fetched_at <= ?');
+        $claim->execute([$now, $key, $now - $ttl]);
+        if ($claim->rowCount() !== 1) {
+            return $decode($read());
+        }
+
+        $failed = false;
+        try {
+            $entry = ['value' => $load(), 'error' => null];
+        } catch (\RuntimeException $e) {
+            $failed = true;
+            error_log('UAV-BOS live: ' . $e->getMessage());
+            $old = $keepOld ? $decode($row)['value'] : null;
+            // Without $keepOld no old value: old positions would look current
+            $entry = ['value' => $old, 'error' => $old === null ? $e->getMessage() : null];
+        }
+        // A short failure must not hide the data for the whole time
+        $db->prepare('UPDATE uavbos_cache SET value = ?, fetched_at = ? WHERE cache_key = ?')
+            ->execute([json_encode($entry), $failed ? time() - $ttl + self::ERROR_TTL : time(), $key]);
+        $db->prepare('DELETE FROM uavbos_cache WHERE fetched_at < ?')->execute([$now - 86400]);
+        return $entry + ['loading' => false];
     }
 
     private static function number($value, int $decimals = 6): ?float {

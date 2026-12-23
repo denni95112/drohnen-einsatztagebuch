@@ -221,7 +221,7 @@ class UavBosController extends BaseController {
         }
         $weather = LiveSituationService::getWeather($einsatz['weather_station_id']);
         if ($weather === null || !empty($weather['stale'])) {
-            $this->success(['entry' => null], 'Die Wetterstation liefert keine aktuellen Werte.');
+            $this->success(['entry' => null, 'available' => false], 'Die Wetterstation liefert keine aktuellen Werte.');
         }
 
         $text = LiveSituationService::describeWeather($weather);
@@ -231,8 +231,11 @@ class UavBosController extends BaseController {
             $stmt = $db->prepare('SELECT endzeit FROM einsatz WHERE id = ?');
             $stmt->execute([(int) $einsatzId]);
             $running = $stmt->fetchColumn() === null;
-            $stmt = $db->prepare('SELECT COUNT(*) FROM einsatz_dokumentation WHERE einsatz_id = ? AND text = ? AND zeitpunkt >= ?');
-            $stmt->execute([(int) $einsatzId, $text, date('Y-m-d H:i:s', time() - 600)]);
+            // The same reading, or another one of the same station within a minute
+            $prefix = substr($text, 0, (int) strpos($text, '):') + 2);
+            $stmt = $db->prepare('SELECT COUNT(*) FROM einsatz_dokumentation WHERE einsatz_id = ?
+                AND ((text = ? AND zeitpunkt >= ?) OR (substr(CAST(text AS BLOB), 1, ?) = CAST(? AS BLOB) AND zeitpunkt >= ?))');
+            $stmt->execute([(int) $einsatzId, $text, date('Y-m-d H:i:s', time() - 600), strlen($prefix), $prefix, date('Y-m-d H:i:s', time() - 60)]);
             $entry = $running && (int) $stmt->fetchColumn() === 0
                 ? (new Dokumentation())->addEntry((int) $einsatzId, $text) : null;
             $db->exec('COMMIT');
@@ -240,7 +243,7 @@ class UavBosController extends BaseController {
             $db->exec('ROLLBACK');
             throw $e;
         }
-        $this->success(['entry' => $entry]);
+        $this->success(['entry' => $entry, 'available' => true]);
     }
 
     /**
