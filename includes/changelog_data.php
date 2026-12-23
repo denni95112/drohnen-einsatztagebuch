@@ -19,6 +19,7 @@ $changelog = [
             'Laufender Einsatz: Art und Ort lassen sich korrigieren, jede Änderung steht im Protokoll',
             'Neuer Einsatz: Koordinaten werden in eine kurze Adresse umgewandelt (Straße, Ort)',
             'Beta-Updates: in der Verwaltung wählbar, ob auch Beta-Versionen als Update angeboten werden (Standard aus)',
+            'Startseite zeigt laufende UAV-BOS-Missionen ohne Einsatz, „Einsatz aus Mission starten“ füllt das Formular aus',
             'Neuer Einsatz: laufende UAV-BOS-Mission antippen, Art, Ort, Koordinaten und Einsatznummer werden übernommen',
             'Live-Lage im Einsatz: Karte mit Drohnen, Höhe, Akku und Restflugzeit, einklappbar; auf breiten Monitoren als eigene, einklappbare Spalte',
             'Lagemonitor: eigene Vollbildseite für Fernseher, Einsatzleitwagen oder Handy, mit eigenem Link und QR-Code teilbar. Karte, Protokoll und einzelne Streams sind pro Einsatz wählbar, mit dem Abschluss des Einsatzes ist er gesperrt',

@@ -6,6 +6,8 @@
 .running .current-label { color: var(--air); }
 .current .btn { min-width: 120px; grid-column: 3; }
 
+.missions { display: grid; gap: 14px; }
+
 .share { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: center; }
 /* The image brings its own white margin, which scanners need */
 .qr { display: block; width: 176px; height: 176px; border: 1px solid var(--line); border-radius: var(--radius-s); image-rendering: pixelated; }

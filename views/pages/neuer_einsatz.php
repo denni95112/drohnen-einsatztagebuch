@@ -69,6 +69,10 @@ if (isset($_POST['einsatz_starten'])) {
     // Not checked against UAV-BOS: the start must not wait for an external service
     $missionId = $_POST['uavbos_mission_id'] ?? '';
     if ($uavBosEnabled && is_string($missionId) && UavBosController::isUuid($missionId)) {
+        $running = $einsatzModel->getRunningByMission($missionId);
+        if ($running) {
+            die('Zu dieser Mission läuft schon ein Einsatz, es wurde kein zweiter gestartet. <a href="/public/index.php?page=dokumentation&amp;einsatz_id=' . (int)$running . '">Einsatz öffnen</a>');
+        }
         $einsatzData['uavbos_mission_id'] = $missionId;
     }
     

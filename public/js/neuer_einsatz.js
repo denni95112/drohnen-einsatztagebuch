@@ -241,14 +241,17 @@
         'Erkundung': /erkundung/,
         'Öl auf Gewässer': /(^|[^a-zäöüß])(ö|oe)l(?!spur).*(gewässer|wasser|fluss|kanal|hafen)|gewässerverunreinigung/,
         'Ölspur': /(ö|oe)lspur/,
-        'Übung': /übung/
+        'Übung': /übung|probealarm/
     };
-    const TECHNICAL_HELP = /(^|[^a-zäöüß])thl?(?![a-zäöüß])|hilfeleistung|technische hilfe/;
+    // Also codes like H14
+    const TECHNICAL_HELP = /^h\d|(^|[^a-zäöüß])thl?(?![a-zäöüß])|hilfeleistung|technische hilfe/;
 
     let mission = null;
     let chosenAt = 0;
     let filled = {}; // What the mission wrote into the form, to take back exactly that
     let kept = [];
+    // From the start page: this mission is chosen as soon as it is loaded
+    let wantedMission = new URLSearchParams(window.location.search).get('mission') || '';
 
     function typeForKeyword(keyword) {
         const text = keyword.normalize('NFC').toLowerCase();
@@ -377,7 +380,8 @@
         details.textContent = [
             item.number && `Nr. ${item.number}`,
             item.address || item.location_comment,
-            /\d/.test(item.started_at) && `seit ${item.started_at}`
+            /\d/.test(item.started_at) && `seit ${item.started_at}`,
+            item.linked && 'hat schon einen Einsatz'
         ].filter(Boolean).join(' · ');
         button.append(title);
         if (details.textContent) button.append(details);
@@ -414,7 +418,12 @@
             }
             el('mission-list').replaceChildren(...running.map(missionButton));
             el('mission-list').hidden = false;
-            showMission();
+            const wanted = running.find(item => item.id === wantedMission);
+            if (wanted && !wanted.linked && mission === null) useMission(wanted);
+            else showMission();
+            if (wantedMission && !wanted) el('mission-status').textContent = 'Die gewählte Mission läuft nicht mehr. Tippe auf eine andere, um ihre Angaben zu übernehmen.';
+            if (wanted && wanted.linked) el('mission-status').textContent = 'Zu dieser Mission gibt es schon einen Einsatz. Du findest ihn auf der Startseite.';
+            wantedMission = '';
         } catch (error) {
             finish('Die Missionen konnten nicht geladen werden. Starte den Einsatz ohne Mission, du kannst sie später im Protokoll zuordnen.');
         } finally {

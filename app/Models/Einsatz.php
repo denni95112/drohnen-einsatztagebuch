@@ -179,6 +179,22 @@ class Einsatz extends BaseModel {
     }
     
     /**
+     * @return string[] UAV-BOS missions that already belong to an operation
+     */
+    public function getLinkedMissionIds(): array {
+        return array_map('strtolower', $this->db->query("SELECT uavbos_mission_id FROM einsatz WHERE uavbos_mission_id IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN));
+    }
+    
+    /**
+     * @return int|false ID of the running operation of this UAV-BOS mission
+     */
+    public function getRunningByMission(string $missionId) {
+        $stmt = $this->db->prepare("SELECT id FROM einsatz WHERE LOWER(uavbos_mission_id) = LOWER(?) AND (endzeit IS NULL OR endzeit = '') ORDER BY id LIMIT 1");
+        $stmt->execute([$missionId]);
+        return $stmt->fetchColumn();
+    }
+    
+    /**
      * Get last operation ID
      */
     public function getLastId() {

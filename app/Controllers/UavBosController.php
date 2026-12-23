@@ -38,7 +38,8 @@ class UavBosController extends BaseController {
         } catch (\RuntimeException $e) {
             $this->serviceError($e);
         }
-        $this->success(array_map(static function (array $mission): array {
+        $linked = (new Einsatz())->getLinkedMissionIds();
+        $this->success(array_map(static function (array $mission) use ($linked): array {
             return [
                 'id' => (string) ($mission['id'] ?? ''),
                 'label' => trim((string) ($mission['keyword'] ?? '')) ?: 'Unbenannte Mission',
@@ -53,7 +54,8 @@ class UavBosController extends BaseController {
                 'latitude' => is_numeric($mission['latitude'] ?? null) ? (float) $mission['latitude'] : null,
                 'longitude' => is_numeric($mission['longitude'] ?? null) ? (float) $mission['longitude'] : null,
                 'started_at' => UavBosApiService::toLocalTime($mission['started_at'] ?? null),
-                'active' => in_array($mission['status'] ?? null, ['active', 'paused'], true)
+                'active' => in_array($mission['status'] ?? null, ['active', 'paused'], true),
+                'linked' => in_array(strtolower((string) ($mission['id'] ?? '')), $linked, true)
             ];
         }, $missions));
     }

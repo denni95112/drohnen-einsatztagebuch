@@ -27,6 +27,11 @@ $anzahlText = $anzahlEintraege === 1 ? '1 Protokolleintrag' : $anzahlEintraege .
         <a href="/public/index.php?page=neuer_einsatz" class="btn btn-primary btn-big">Neuen Einsatz starten</a>
     </div>
 
+    <?php // With a running operation the mission belongs to it, it is chosen there ?>
+    <?php if (!$laeuft && \App\Services\UavBosApiService::isEnabled()): ?>
+        <div class="missions" id="missions" aria-live="polite" hidden></div>
+    <?php endif; ?>
+
     <?php if (!$aktueller): ?>
         <section class="card pad prose">
             <h2>Noch kein Einsatz</h2>
