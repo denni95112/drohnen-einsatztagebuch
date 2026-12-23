@@ -47,12 +47,9 @@ if (isset($_POST['einsatz_starten'])) {
         die("Fehler: Ungültige GPS-Längengrad.");
     }
 
-    $createFlugstandort = $dashboardApiManaged && !empty($_POST['create_flugstandort']);
-    if ($createFlugstandort) {
-        if ($gps_lat === '' || $gps_lng === '' || !Validator::gpsLatitude($gps_lat) || !Validator::gpsLongitude($gps_lng)) {
-            die("Fehler: Für „Als Flugstandort anlegen“ sind gültige Koordinaten erforderlich (GPS oder Karte).");
-        }
-    }
+    // Switched on by default, so missing coordinates must not stop the operation
+    $createFlugstandort = $dashboardApiManaged && !empty($_POST['create_flugstandort'])
+        && $gps_lat !== '' && $gps_lng !== '' && Validator::gpsLatitude($gps_lat) && Validator::gpsLongitude($gps_lng);
 
     $einsatzModel = new \App\Models\Einsatz();
     
@@ -124,7 +121,6 @@ $einsatzarten = \App\Models\Einsatz::ARTEN;
     <script src="<?= getVersionedAsset('vendor/leaflet/leaflet.js') ?>"></script>
     <script>
         window.neuerEinsatzConfig = {
-            dashboardApi: <?= $dashboardApiManaged ? 'true' : 'false' ?>,
             uavBos: <?= $uavBosEnabled ? 'true' : 'false' ?>
         };
     </script>
@@ -187,10 +183,10 @@ $einsatzarten = \App\Models\Einsatz::ARTEN;
                 <p class="hint" id="position-status" role="status">Noch keine Koordinaten (optional).</p>
                 <?php if ($dashboardApiManaged): ?>
                 <label class="check">
-                    <input type="checkbox" name="create_flugstandort" id="create_flugstandort" value="1">
+                    <input type="checkbox" name="create_flugstandort" id="create_flugstandort" value="1" aria-describedby="flugstandort-hint" checked>
                     Auch als Standort im Flug- und Dienstbuch anlegen
                 </label>
-                <p class="error-message" id="flugstandort-error" role="alert" hidden></p>
+                <p class="hint" id="flugstandort-hint">Ohne Koordinaten wird dort kein Standort angelegt.</p>
                 <?php endif; ?>
             </div>
 

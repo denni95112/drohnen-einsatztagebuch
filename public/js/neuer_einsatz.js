@@ -30,8 +30,13 @@
         el('gps_lng').value = lng.toFixed(6);
         const number = value => value.toFixed(5).replace('.', ',');
         setPositionStatus(`Koordinaten: ${number(lat)} / ${number(lng)}. ${note}`.trim());
-        const error = el('flugstandort-error');
-        if (error) error.hidden = true;
+        showLocationHint();
+    }
+
+    // The location in the flight log needs coordinates
+    function showLocationHint() {
+        const hint = el('flugstandort-hint');
+        if (hint) hint.hidden = formPosition() !== null || !el('create_flugstandort').checked;
     }
 
     function isFormPosition(lat, lng) {
@@ -343,6 +348,7 @@
             el('gps_lat').value = el('gps_lng').value = positionSource = '';
             if (devicePosition) useStoredDevicePosition();
             else setPositionStatus('Noch keine Koordinaten (optional).');
+            showLocationHint();
         }
         mission = null;
         filled = {};
@@ -439,15 +445,6 @@
             event.preventDefault(); // A double tap must not start two operations
             return;
         }
-        const checkbox = el('create_flugstandort');
-        if (window.neuerEinsatzConfig.dashboardApi && checkbox && checkbox.checked && !formPosition()) {
-            event.preventDefault();
-            const error = el('flugstandort-error');
-            error.textContent = 'Für den Standort im Flug- und Dienstbuch fehlen Koordinaten. Nutze „Mein Standort“ oder „Auf Karte wählen“.';
-            error.hidden = false;
-            error.scrollIntoView({ block: 'center' });
-            return;
-        }
         isSubmitting = true;
     }
 
@@ -472,6 +469,8 @@
         el('new-operation-form').addEventListener('submit', onFormSubmit);
         // Coming back with the browser's back button
         window.addEventListener('pageshow', () => { isSubmitting = false; });
+        if (el('create_flugstandort')) el('create_flugstandort').addEventListener('change', showLocationHint);
+        showLocationHint();
         preloadPosition();
         if (window.neuerEinsatzConfig.uavBos) {
             el('mission-clear').addEventListener('click', clearMission);

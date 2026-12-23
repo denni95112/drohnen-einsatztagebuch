@@ -9,6 +9,7 @@ $changelog = [
         'version' => '1.1.8',
         'date' => '2026-12-23',
         'changes' => [
+            'Neuer Einsatz: „Auch als Standort im Flug- und Dienstbuch anlegen“ ist jetzt vorausgewählt. Ohne Koordinaten startet der Einsatz trotzdem, dann ohne Standort',
             'UAV-BOS: Für Wetterdaten braucht der API-Key zusätzlich das Recht weather:read (optional)',
             'Lese-Modus: Link und QR-Code gelten nur noch, bis der Einsatz abgeschlossen ist. Danach ist das Protokoll nur mit Anmeldung lesbar',
         ],
