@@ -56,6 +56,10 @@ if (!$einsatz) {
     die("Einsatz nicht gefunden.");
 }
 $einsatz_abgeschlossen = !empty($einsatz['endzeit']);
+$uavBosActive = $uavBosEnabled && !$einsatz_abgeschlossen;
+$missionLinked = $uavBosActive && !empty($einsatz['uavbos_mission_id']);
+$liveVisible = !empty($einsatz['live_visible']);
+$weatherStation = $uavBosActive ? (string)($einsatz['weather_station_id'] ?? '') : '';
 
 $personal = $einsatzModel->getPersonnel($einsatz_id);
 
@@ -111,9 +115,13 @@ $e = function ($text): string {
     <title><?= $e(ucfirst($einsatz['einsatzart'])) ?>, Einsatz <?= $e($einsatz['einsatznummer']) ?> - Einsatztagebuch</title>
     <meta name="csrf-token" content="<?= $e(getCSRFToken()) ?>">
     <?php include dirname(__DIR__) . '/layouts/head.php'; ?>
+    <?php if ($uavBosActive): ?>
+    <link rel="stylesheet" href="<?= getVersionedAsset('vendor/leaflet/leaflet.css') ?>">
+    <link rel="stylesheet" href="<?= getVersionedAsset('css/live_map.css') ?>">
+    <?php endif; ?>
     <link rel="stylesheet" href="<?= getVersionedAsset('css/dokumentation.css') ?>">
 </head>
-<body data-einsatz-id="<?= $einsatz_id ?>" data-dashboard-enabled="<?= $dashboardEnabled ? '1' : '0' ?>" data-start-day="<?= $startDay ?>" data-uavbos-mission="<?= $uavBosEnabled && !$einsatz_abgeschlossen ? $e($einsatz['uavbos_mission_id'] ?? '') : '' ?>">
+<body data-einsatz-id="<?= $einsatz_id ?>" data-dashboard-enabled="<?= $dashboardEnabled ? '1' : '0' ?>" data-start-day="<?= $startDay ?>" data-uavbos-mission="<?= $missionLinked ? $e($einsatz['uavbos_mission_id']) : '' ?>">
 <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
 <main>
     <?php if (isset($_GET['standort_api'])): ?>
@@ -129,6 +137,7 @@ $e = function ($text): string {
             <?php if ($einsatz_abgeschlossen): ?><span class="state">Einsatz abgeschlossen</span><?php endif; ?>
             <h1><?= $e(implode(', ', array_filter([ucfirst($einsatz['einsatzart']), $einsatz['adresse']]))) ?></h1>
             <p>Einsatz <?= $e($einsatz['einsatznummer']) ?><?= $einsatz['gruppenfuehrer'] ? ', Gruppenführung ' . $e($einsatz['gruppenfuehrer']) : '' ?></p>
+            <?php if ($uavBosActive): ?><p id="weather"<?= $weatherStation === '' ? ' hidden' : '' ?>>Wetter wird geladen…</p><?php endif; ?>
         </div>
         <?php if ($einsatz_abgeschlossen): ?>
             <dl class="times">
@@ -213,8 +222,9 @@ $e = function ($text): string {
     </div>
     <?php endif; ?>
 
-    <section class="card" aria-labelledby="log-title">
-        <?php if (!$einsatz_abgeschlossen): ?>
+    <div class="log-area<?= $missionLinked && $liveVisible ? ' with-live' : '' ?>" id="log-area">
+    <?php if (!$einsatz_abgeschlossen): ?>
+    <section class="card entry-card" aria-label="Neuer Eintrag">
         <form id="newEntryForm" class="entry" method="post" action="<?= $e($_SERVER['REQUEST_URI'] ?? '') ?>">
             <?= csrfField() ?>
             <input type="hidden" name="eintrag_speichern" value="1">
@@ -222,7 +232,29 @@ $e = function ($text): string {
             <button type="submit" class="btn btn-primary" title="Strg+Enter">Eintragen</button>
             <p class="note note-stop message" id="entry-message" role="alert" hidden></p>
         </form>
-        <?php endif; ?>
+    </section>
+    <?php endif; ?>
+
+    <?php if ($uavBosActive): ?>
+    <section class="card live" id="live" aria-labelledby="live-title" data-visible="<?= $liveVisible ? '1' : '0' ?>" data-leaflet="<?= $e(getVersionedAsset('vendor/leaflet/leaflet.js')) ?>"<?= $missionLinked ? '' : ' hidden' ?>>
+        <div class="list-head live-head">
+            <h2 id="live-title">Live-Lage</h2>
+            <button type="button" class="btn btn-small" id="live-toggle"><?= $liveVisible ? 'Live-Lage ausblenden' : 'Live-Lage einblenden' ?></button>
+        </div>
+        <p class="note note-stop message" id="live-message" role="alert" hidden></p>
+        <div class="live-body" id="live-body"<?= $liveVisible ? '' : ' hidden' ?>>
+            <p class="note note-air" id="live-note" hidden></p>
+            <div id="live-map" role="region" aria-label="Karte mit Einsatzort und Drohnen"></div>
+            <div class="live-cards" id="live-drones"></div>
+            <div class="live-foot">
+                <span class="hint" id="live-time">Wird geladen…</span>
+                <a class="btn btn-small" href="/public/index.php?page=lagemonitor&amp;einsatz_id=<?= $einsatz_id ?>" target="_blank" rel="noopener">Lagemonitor öffnen</a>
+            </div>
+        </div>
+    </section>
+    <?php endif; ?>
+
+    <section class="card log-card" aria-labelledby="log-title">
         <div class="list-head log-head">
             <h2 id="log-title">Protokoll</h2>
             <button type="button" class="btn btn-small" id="log-order">Älteste zuerst</button>
@@ -243,10 +275,11 @@ $e = function ($text): string {
         </table>
         <p class="empty" id="log-empty"<?= $eintraege ? ' hidden' : '' ?>><?= $einsatz_abgeschlossen ? 'Keine Einträge.' : 'Noch keine Einträge.' ?></p>
     </section>
+    </div>
 
-    <?php if ($uavBosEnabled && !$einsatz_abgeschlossen): ?>
+    <?php if ($uavBosActive): ?>
     <details class="card change" id="uavbos">
-        <summary>UAV-BOS-Mission <span class="sub" id="uavbos-state"><?= empty($einsatz['uavbos_mission_id']) ? 'keine ausgewählt' : 'ausgewählt' ?></span></summary>
+        <summary>UAV-BOS: Mission und Wetter <span class="sub" id="uavbos-state"><?= $missionLinked ? 'Mission ausgewählt' : 'keine Mission' ?></span></summary>
         <div class="pad stack">
             <div class="number-form">
                 <div class="field">
@@ -257,6 +290,16 @@ $e = function ($text): string {
             </div>
             <p class="hint">Solange diese Seite offen ist, werden die Flughöhen der Mission jede Minute abgefragt und Änderungen ab 1 m ins Protokoll eingetragen. Das PDF enthält zusätzlich Drohnen, Flugbücher und Flugroute der Mission.</p>
             <p class="note note-stop message" id="uavbos-message" role="alert" hidden></p>
+            <div class="stack weather-form">
+                <label class="check"><input type="checkbox" id="weather-on" autocomplete="off" data-station="<?= $e($weatherStation) ?>" aria-describedby="weather-hint"<?= $weatherStation !== '' ? ' checked' : '' ?>> Wetterstation einbeziehen</label>
+                <div class="field" id="weather-choice" hidden>
+                    <label for="weather-station">Station</label>
+                    <select id="weather-station" autocomplete="off"></select>
+                </div>
+                <p class="hint" id="weather-hint">Das aktuelle Wetter steht dann oben auf der Seite. Es wird beim Einschalten und bei jedem Drohnenstart ins Protokoll eingetragen.</p>
+                <p class="hint" id="weather-progress" role="status" hidden></p>
+                <p class="note note-stop message" id="weather-message" role="alert" hidden></p>
+            </div>
         </div>
     </details>
     <?php endif; ?>
@@ -305,6 +348,8 @@ $e = function ($text): string {
     <p class="visually-hidden" id="announcer" role="status"></p>
 </main>
 <?php include dirname(__DIR__) . '/layouts/footer.php'; ?>
+<?php if ($uavBosActive): ?><script src="<?= getVersionedAsset('js/live_map.js') ?>"></script><?php endif; ?>
+
 <script src="<?= getVersionedAsset('js/dokumentation.js') ?>"></script>
 </body>
 </html>

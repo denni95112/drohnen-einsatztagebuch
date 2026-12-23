@@ -38,7 +38,7 @@ if (!file_exists(dirname(__DIR__) . '/config/config.php')) {
 $page = $_GET['page'] ?? 'index';
 
 // Pages that don't require authentication
-$publicPages = ['login', 'setup', 'read_only', 'about', 'changelog'];
+$publicPages = ['login', 'setup', 'read_only', 'lagemonitor', 'about', 'changelog'];
 
 // Require authentication for protected pages
 if (!in_array($page, $publicPages)) {
@@ -48,6 +48,7 @@ if (!in_array($page, $publicPages)) {
 // Map page names to view files
 $pageMap = [
     'index' => 'index.php',
+    'lagemonitor' => 'lagemonitor.php',
     'login' => 'login.php',
     'about' => 'about.php',
     'admin' => 'admin.php',

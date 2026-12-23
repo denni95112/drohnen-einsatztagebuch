@@ -1,0 +1,21 @@
+/* Live situation: map and drone cards (log page and situation monitor) */
+.live-map { min-height: 260px; z-index: 0; background: var(--sunken); }
+.live-map .live-map-fit { background: var(--surface); font-family: var(--text); }
+.live-map .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
+.live-place { width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 4px solid #AE2219; background: #FFFFFF; box-shadow: 0 0 0 2px #FFFFFF; }
+.live-drone { position: absolute; display: flex; align-items: center; gap: 6px; transform: translate(-9px, -50%); white-space: nowrap; }
+.live-drone i { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 3px solid #FFFFFF; background: #1565C0; box-shadow: 0 1px 5px rgb(0 0 0 / .5); }
+.live-drone span { padding: 2px 8px; border-radius: 6px; background: #FFFFFF; color: #16232C; font: 600 14px/1.4 var(--text); box-shadow: 0 1px 4px rgb(0 0 0 / .35); }
+.live-drone.old { opacity: .65; }
+.live-drone.old i { background: #6B7C87; }
+.live-drone.critical i { background: #AE2219; }
+.live-trail { stroke: #1565C0; }
+.live-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 12px; }
+.live-card { display: grid; gap: 10px; align-content: start; padding: 13px 15px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); }
+.live-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.live-card-head strong { font-size: 17px; min-width: 0; overflow-wrap: anywhere; }
+.live-values { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 14px; margin: 0; }
+.live-values dt { font-size: 14px; color: var(--muted); }
+.live-values dd { margin: 0; font-size: 23px; line-height: 1.15; }
+.live-values .low dd { color: var(--air); }
+.live-values .critical dd { color: var(--stop); }

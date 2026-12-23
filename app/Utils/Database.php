@@ -57,7 +57,14 @@ class Database {
     
     private function addColumnIfMissing(string $table, string $column, string $definition): void {
         if (!in_array($column, $this->getColumns($table), true)) {
-            $this->db->exec("ALTER TABLE {$table} ADD COLUMN {$column} {$definition}");
+            try {
+                $this->db->exec("ALTER TABLE {$table} ADD COLUMN {$column} {$definition}");
+            } catch (PDOException $e) {
+                // Right after an update another request may have added it in the meantime
+                if (!in_array($column, $this->getColumns($table), true)) {
+                    throw $e;
+                }
+            }
         }
     }
     
@@ -90,6 +97,9 @@ class Database {
         )");
         
         $this->addColumnIfMissing('einsatz', 'uavbos_mission_id', 'TEXT DEFAULT NULL');
+        // Per operation: show the live map on the page of the log, use a weather station
+        $this->addColumnIfMissing('einsatz', 'live_visible', 'INTEGER NOT NULL DEFAULT 1');
+        $this->addColumnIfMissing('einsatz', 'weather_station_id', 'TEXT DEFAULT NULL');
         
         $this->db->exec("CREATE TABLE IF NOT EXISTS einsatz_personal (
             einsatz_id INTEGER,
@@ -117,6 +127,13 @@ class Database {
             last_height_m REAL NOT NULL,
             last_recorded_at TEXT NOT NULL,
             PRIMARY KEY (einsatz_id, device_id)
+        )");
+        
+        // Answers of UAV-BOS, shared by all viewers
+        $this->db->exec("CREATE TABLE IF NOT EXISTS uavbos_cache (
+            cache_key TEXT PRIMARY KEY,
+            value TEXT DEFAULT NULL,
+            fetched_at INTEGER NOT NULL
         )");
         
         // Development versions created these tables with other columns. They only hold

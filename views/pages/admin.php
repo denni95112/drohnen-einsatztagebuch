@@ -402,6 +402,7 @@ if (isset($_POST['delete_all_einsaetze'])) {
         $db->exec("DELETE FROM einsatz_dokumentation");
         $db->exec("DELETE FROM einsatz_personal");
         $db->exec("DELETE FROM uavbos_height_state");
+        $db->exec("DELETE FROM uavbos_cache");
         $db->exec("DELETE FROM einsatz");
         $db->commit();
         header("Location: /public/index.php?page=admin&success=einsaetze_geloescht");

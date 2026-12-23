@@ -9,6 +9,8 @@
     let map = null;
     let marker = null;
     let selectedAddress = ''; // Address of the search result under the marker
+    let positionSource = ''; // 'device' (automatic), 'mission' or 'user'
+    let devicePosition = null;
 
     const el = id => document.getElementById(id);
 
@@ -32,6 +34,10 @@
         if (error) error.hidden = true;
     }
 
+    function isFormPosition(lat, lng) {
+        return el('gps_lat').value === lat.toFixed(6) && el('gps_lng').value === lng.toFixed(6);
+    }
+
     async function lookUpAddress(lat, lng) {
         const typed = el('adresse').value;
         try {
@@ -39,9 +45,9 @@
             const data = await response.json();
             if (!data.display_name) throw new Error('no address');
             // Do not overwrite what was typed while waiting
-            if (el('adresse').value === typed) el('adresse').value = data.display_name;
+            if (el('adresse').value === typed && isFormPosition(lat, lng)) el('adresse').value = data.display_name;
         } catch (error) {
-            setFormPosition(lat, lng, 'Die Adresse dazu war nicht abrufbar, bitte trag sie ein.');
+            if (isFormPosition(lat, lng)) setFormPosition(lat, lng, 'Die Adresse dazu war nicht abrufbar, bitte trag sie ein.');
         }
     }
 
@@ -56,14 +62,20 @@
     async function useDevicePosition() {
         const button = el('gps-btn');
         const label = el('gps-btn-text');
+        const missionBefore = mission;
         button.disabled = true;
         label.textContent = 'Standort wird ermittelt…';
         try {
             const [lat, lng] = await getPosition();
+            // A mission chosen while waiting is the newer decision
+            if (positionSource === 'mission' && mission !== missionBefore) return;
             setFormPosition(lat, lng);
+            positionSource = 'user';
             await lookUpAddress(lat, lng);
+            forgetReplaced();
         } catch (error) {
-            setPositionStatus('Dein Gerät gibt keinen Standort weiter. Erlaube den Zugriff im Browser oder wähle den Ort auf der Karte.');
+            setPositionStatus('Dein Gerät gibt keinen Standort weiter. Erlaube den Zugriff im Browser oder wähle den Ort auf der Karte.'
+                + (formPosition() ? ' Die bisherigen Koordinaten bleiben eingetragen.' : ''));
         } finally {
             button.disabled = false;
             label.textContent = 'Mein Standort';
@@ -73,9 +85,14 @@
     // Store the position of the device even if nobody asks for it, but never replace a chosen one
     async function preloadPosition() {
         try {
-            const [lat, lng] = await getPosition();
-            if (!formPosition()) setFormPosition(lat, lng, 'Vom Gerät übernommen.');
+            devicePosition = await getPosition();
+            if (!formPosition()) useStoredDevicePosition();
         } catch (error) { /* coordinates are optional */ }
+    }
+
+    function useStoredDevicePosition() {
+        setFormPosition(...devicePosition, 'Vom Gerät übernommen.');
+        positionSource = 'device';
     }
 
     // ---- Map dialog ----
@@ -142,9 +159,11 @@
         const { lat, lng } = marker.getLatLng().wrap();
         const address = selectedAddress;
         setFormPosition(lat, lng);
+        positionSource = 'user';
         closeMapModal();
         if (address) el('adresse').value = address;
-        else lookUpAddress(lat, lng);
+        else lookUpAddress(lat, lng).then(forgetReplaced);
+        forgetReplaced();
     }
 
     // ---- Search in the map dialog ----
@@ -216,6 +235,185 @@
         showSearchMessage(`Gewählt: ${item.display_name || 'Position auf der Karte'}`);
     }
 
+    // ---- Mission from UAV-BOS ----
+    // The same words may stand in every keyword, so only a single match counts
+    const KEYWORDS = {
+        'Personensuche': /personen-?\s?suche|vermisst|vermißt/,
+        'Brandeinsatz': /brand(?!enburg|is)|(^|[^a-zäöüß])feuer(?![a-zäöüß])/,
+        'Erkundung': /erkundung/,
+        'Öl auf Gewässer': /(^|[^a-zäöüß])(ö|oe)l(?!spur).*(gewässer|wasser|fluss|kanal|hafen)|gewässerverunreinigung/,
+        'Ölspur': /(ö|oe)lspur/,
+        'Übung': /übung/
+    };
+    const TECHNICAL_HELP = /(^|[^a-zäöüß])thl?(?![a-zäöüß])|hilfeleistung|technische hilfe/;
+
+    let mission = null;
+    let chosenAt = 0;
+    let filled = {}; // What the mission wrote into the form, to take back exactly that
+    let kept = [];
+
+    function typeForKeyword(keyword) {
+        const text = keyword.normalize('NFC').toLowerCase();
+        const matches = Object.keys(KEYWORDS).filter(type => KEYWORDS[type].test(text));
+        if (!matches.length && TECHNICAL_HELP.test(text)) return 'sonst. TH';
+        return matches.length === 1 ? matches[0] : '';
+    }
+
+    function typeInputs() {
+        return [...document.querySelectorAll('input[name="einsatzart"]')];
+    }
+
+    function fillText(id, label, value) {
+        const input = el(id);
+        if (!value) return;
+        if (input.value.trim() === '') {
+            input.value = value.replace(/\s+/g, ' ');
+            filled[id] = { label, value: input.value };
+        } else if (input.value !== value) {
+            kept.push(label);
+        }
+    }
+
+    function useMission(item) {
+        clearMission();
+        mission = item;
+        el('uavbos_mission_id').value = item.id;
+
+        const type = typeForKeyword(item.label);
+        const checked = typeInputs().find(input => input.checked);
+        const wanted = typeInputs().find(input => input.value === type);
+        if (wanted && !checked) {
+            wanted.checked = true;
+            filled.einsatzart = { label: 'Art des Einsatzes', value: type };
+        } else if (wanted && checked !== wanted) {
+            kept.push('Art des Einsatzes');
+        }
+        fillText('adresse', 'Einsatzort', item.address || item.location_comment);
+        // Without a position the service may report 0, 0
+        const located = item.latitude !== null && item.longitude !== null && (item.latitude !== 0 || item.longitude !== 0);
+        if (located && positionSource === 'user') {
+            kept.push('Koordinaten');
+        } else if (located) {
+            setFormPosition(item.latitude, item.longitude, 'Aus der Mission übernommen.');
+            positionSource = 'mission';
+            filled.position = { label: 'Koordinaten' };
+            if (el('adresse').value.trim() === '') lookUpMissionAddress(item);
+        }
+        fillText('einsatznummer', 'Einsatznummer', item.number);
+        showMission();
+    }
+
+    // Position chosen after the mission: the note must not call it taken from the mission
+    function forgetReplaced() {
+        if (mission === null) return;
+        if (positionSource !== 'mission') delete filled.position;
+        ['adresse', 'einsatznummer'].forEach(id => {
+            if (filled[id] && el(id).value !== filled[id].value) delete filled[id];
+        });
+        showMission();
+    }
+
+    async function lookUpMissionAddress(item) {
+        await lookUpAddress(item.latitude, item.longitude);
+        const address = el('adresse').value;
+        if (mission !== item || positionSource !== 'mission' || address === '') return;
+        filled.adresse = { label: 'Einsatzort', value: address };
+        showMission();
+    }
+
+    function clearMission() {
+        ['adresse', 'einsatznummer'].forEach(id => {
+            if (filled[id] && el(id).value === filled[id].value) el(id).value = '';
+        });
+        typeInputs().forEach(input => {
+            if (filled.einsatzart && input.value === filled.einsatzart.value) input.checked = false;
+        });
+        if (positionSource === 'mission') {
+            el('gps_lat').value = el('gps_lng').value = positionSource = '';
+            if (devicePosition) useStoredDevicePosition();
+            else setPositionStatus('Noch keine Koordinaten (optional).');
+        }
+        mission = null;
+        filled = {};
+        kept = [];
+        el('uavbos_mission_id').value = '';
+        showMission();
+    }
+
+    function showMission() {
+        document.querySelectorAll('.mission').forEach(button => {
+            button.setAttribute('aria-pressed', String(mission !== null && button.dataset.id === mission.id));
+        });
+        el('mission-clear').hidden = mission === null;
+        if (mission === null) {
+            el('mission-status').textContent = 'Tippe auf eine Mission, um ihre Angaben zu übernehmen.';
+            return;
+        }
+        const labels = Object.values(filled).map(entry => entry.label);
+        el('mission-status').textContent = [
+            'Die Mission wird mit dem Einsatz verknüpft.',
+            labels.length ? `Übernommen: ${labels.join(', ')}.` : '',
+            kept.length ? `Schon ausgefüllt und nicht geändert: ${kept.join(', ')}.` : ''
+        ].filter(Boolean).join(' ');
+    }
+
+    function missionButton(item) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'mission';
+        button.dataset.id = item.id;
+        const title = document.createElement('strong');
+        title.textContent = item.label;
+        const details = document.createElement('span');
+        details.className = 'sub';
+        details.textContent = [
+            item.number && `Nr. ${item.number}`,
+            item.address || item.location_comment,
+            /\d/.test(item.started_at) && `seit ${item.started_at}`
+        ].filter(Boolean).join(' · ');
+        button.append(title);
+        if (details.textContent) button.append(details);
+        button.addEventListener('click', () => {
+            // A double tap must not take the choice back at once
+            if (!mission || mission.id !== item.id) {
+                chosenAt = Date.now();
+                useMission(item);
+            } else if (Date.now() - chosenAt > 1000) {
+                clearMission();
+            }
+        });
+        return button;
+    }
+
+    async function loadMissions() {
+        const status = el('mission-status');
+        const finish = text => {
+            status.textContent = text;
+            el('mission-reload').hidden = false;
+        };
+        el('mission-reload').hidden = true;
+        status.textContent = 'Laufende Missionen werden geladen…';
+        const abort = new AbortController();
+        const timer = setTimeout(() => abort.abort(), 40000);
+        try {
+            const response = await fetch('/api/v1/uavbos/missions', { headers: { 'Accept': 'application/json' }, signal: abort.signal });
+            const result = await response.json();
+            if (!response.ok || !Array.isArray(result.data)) throw new Error('unexpected answer');
+            const running = result.data.filter(item => item.active);
+            if (!running.length) {
+                finish('In UAV-BOS läuft gerade keine Mission.');
+                return;
+            }
+            el('mission-list').replaceChildren(...running.map(missionButton));
+            el('mission-list').hidden = false;
+            showMission();
+        } catch (error) {
+            finish('Die Missionen konnten nicht geladen werden. Starte den Einsatz ohne Mission, du kannst sie später im Protokoll zuordnen.');
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
     // ---- Form ----
     let isSubmitting = false;
 
@@ -258,5 +456,10 @@
         // Coming back with the browser's back button
         window.addEventListener('pageshow', () => { isSubmitting = false; });
         preloadPosition();
+        if (window.neuerEinsatzConfig.uavBos) {
+            el('mission-clear').addEventListener('click', clearMission);
+            el('mission-reload').addEventListener('click', loadMissions);
+            loadMissions();
+        }
     });
 })();

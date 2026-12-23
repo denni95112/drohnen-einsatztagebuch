@@ -33,13 +33,28 @@
 .lane-head .height[hidden] + .ground { margin-left: auto; }
 .change summary .sub { font-weight: 400; }
 
+/* Entry, live situation, log. With enough width the live situation stands beside the other two */
+.log-area { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+@media (min-width: 1150px) {
+    .log-area.with-live { grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto 1fr; align-items: start; }
+    .with-live .live { grid-area: 1 / 2 / span 2; }
+    .with-live .log-card { grid-column: 1; }
+}
+.live-head { align-items: center; padding-block: 6px; }
+.log-area:not(.with-live) .live-head { border-radius: var(--radius); }
+.live > .message { margin: 12px 14px; }
+.live-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; }
+#live-map { height: clamp(260px, 40vh, 360px); border: 1px solid var(--line); border-radius: var(--radius-s); overflow: hidden; }
+.live-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.weather-form { padding-top: 16px; border-top: 1px solid var(--line); }
+#weather-choice { max-width: 480px; }
+
 /* Log */
-.entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 14px 18px; }
 .entry textarea { min-height: 48px; max-height: 40vh; }
 .entry .btn { align-self: start; min-height: 48px; }
 .entry .message { grid-column: 1 / -1; }
 .log-head { align-items: center; padding-block: 6px; }
-.entry + .log-head { border-radius: 0; }
 .log td { vertical-align: baseline; padding: 11px 0 11px 14px; }
 .log td:first-child { width: 1%; min-width: 34px; padding-left: 18px; color: var(--muted); text-align: right; }
 .log td:nth-child(2) { width: 1%; white-space: nowrap; font-size: 18px; }
@@ -68,7 +83,7 @@
 @media (max-width: 600px) {
     .operation { padding: 14px 16px; }
     .running .elapsed { flex: 1 1 100%; display: flex; align-items: baseline; justify-content: space-between; }
-    .entry, .log-head { padding-inline: 15px; }
+    .entry, .log-head, .live-head { padding-inline: 15px; }
     .log td { padding-left: 10px; }
     .log td:first-child { padding-left: 15px; }
     .log td:last-child { padding-right: 15px; }

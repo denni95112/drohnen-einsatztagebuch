@@ -25,8 +25,8 @@ $hasLogo = !empty($config['logo_path']) && file_exists(dirname(__DIR__, 2) . '/'
 $logoUrl = $inUpdater ? '../public/logo.php' : getLogoUrl();
 $unitName = htmlspecialchars($config['navigation_title'] ?? '', ENT_QUOTES, 'UTF-8');
 
-// Setup, read-only view and public pages have no navigation
-$showNav = !empty($config) && !in_array($currentPage, ['setup', 'read_only', 'login'], true) && isAuthenticated();
+// Setup, read-only view, monitor and public pages have no navigation
+$showNav = !empty($config) && !in_array($currentPage, ['setup', 'read_only', 'lagemonitor', 'login'], true) && isAuthenticated();
 $navIsAdmin = $showNav && isAdminAuthenticated();
 
 $navLatest = null;
@@ -80,6 +80,7 @@ if (!$showNav): ?>
         <?= $navItem(['drohnen'], 'drone', 'Drohnen') ?>
         <?= $navItem(['admin'], 'settings', 'Verwaltung') ?>
     <?php endif; ?>
+    <?= $navItem(['lagemonitor'], 'screen', 'Lagemonitor') ?>
     <div class="nav-sep"></div>
     <?php if ($versionUpdate): ?>
         <a class="nav-item" href="<?= $navIsAdmin ? '/updater/updater_page.php' : htmlspecialchars($versionUpdate['url']) ?>"<?= $navIsAdmin ? '' : ' target="_blank" rel="noopener noreferrer"' ?>><?= icon('bell') ?><span>Version <?= htmlspecialchars($versionUpdate['new_version']) ?> verfügbar</span><i class="dot"></i></a>

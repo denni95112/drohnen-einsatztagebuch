@@ -20,7 +20,8 @@ use App\Controllers\{
     PersonalController,
     DrohnenController,
     FlightsController,
-    UavBosController
+    UavBosController,
+    LiveController
 };
 
 use App\Middleware\CSRFMiddleware;
@@ -106,7 +107,17 @@ $routes = [
         'routes' => [
             'missions' => 'missions',
             '{id}/mission' => 'linkMission',
-            '{id}/heights' => 'pollHeights'
+            '{id}/heights' => 'pollHeights',
+            'weather-stations' => 'weatherStations',
+            '{id}/settings' => 'saveSettings',
+            '{id}/weather' => 'logWeather'
+        ]
+    ],
+    'live' => [
+        'controller' => LiveController::class,
+        'routes' => [
+            'current' => 'current',
+            '{id}' => 'show'
         ]
     ]
 ];
