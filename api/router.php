@@ -4,13 +4,13 @@
  * Handles routing for RESTful API endpoints
  */
 
+// Load autoloader
+require_once dirname(__DIR__) . '/app/autoload.php';
+
 // Start session
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-
-// Load autoloader
-require_once dirname(__DIR__) . '/app/autoload.php';
 
 // Set namespace
 use App\Controllers\{
@@ -19,8 +19,11 @@ use App\Controllers\{
     DokumentationController,
     PersonalController,
     DrohnenController,
-    FlightsController
+    FlightsController,
+    UavBosController
 };
+
+use App\Middleware\CSRFMiddleware;
 
 // Get request URI and method
 $requestUri = $_SERVER['REQUEST_URI'] ?? '';
@@ -97,6 +100,14 @@ $routes = [
         'routes' => [
             '' => 'create'
         ]
+    ],
+    'uavbos' => [
+        'controller' => UavBosController::class,
+        'routes' => [
+            'missions' => 'missions',
+            '{id}/mission' => 'linkMission',
+            '{id}/heights' => 'pollHeights'
+        ]
     ]
 ];
 
@@ -116,11 +127,6 @@ if ($resource === 'qr') {
     exit;
 }
 
-// Special handling for install_notification
-if ($resource === 'install_notification') {
-    require_once dirname(__DIR__) . '/api/v1/install_notification.php';
-    exit;
-}
 $resourceId = $parts[1] ?? null;
 $action = $parts[2] ?? null;
 
@@ -169,6 +175,12 @@ if ($resourceId && $action) {
     }
 }
 
+// 'index' and 'show' only read. For other HTTP methods, find the action below.
+if ($requestMethod !== 'GET' && in_array($method, ['index', 'show'], true)) {
+    $method = null;
+    $params = [];
+}
+
 // If no method found, try to infer from HTTP method
 if (!$method) {
     switch ($requestMethod) {
@@ -179,7 +191,10 @@ if (!$method) {
             }
             break;
         case 'POST':
-            $method = 'create';
+            $method = $resourceId ? 'update' : 'create';
+            if ($resourceId) {
+                $params = [$resourceId];
+            }
             break;
         case 'PUT':
         case 'PATCH':
@@ -199,6 +214,7 @@ if (!$method) {
 
 // Special handling for nested routes
 if ($resource === 'einsatz' && $resourceId && $action === 'dokumentation') {
+    CSRFMiddleware::handle();
     try {
         $controller = new DokumentationController();
         if ($requestMethod === 'GET') {
@@ -213,15 +229,14 @@ if ($resource === 'einsatz' && $resourceId && $action === 'dokumentation') {
             $controller->create();
         }
     } catch (\Throwable $e) {
+        error_log('API error: ' . $e);
         http_response_code(500);
         header('Content-Type: application/json');
         echo json_encode([
             'success' => false,
             'error' => [
                 'code' => 'INTERNAL_ERROR',
-                'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine()
+                'message' => 'Interner Fehler'
             ]
         ], JSON_UNESCAPED_UNICODE);
     }
@@ -235,6 +250,11 @@ if (!$method || !method_exists($controllerClass, $method)) {
     exit;
 }
 
+// The login has no session yet. Logout is harmless and also used as a link.
+if ($resource !== 'auth') {
+    CSRFMiddleware::handle();
+}
+
 // Store route params in global for controller access
 $GLOBALS['route_params'] = $params;
 
@@ -243,13 +263,14 @@ try {
     $controller = new $controllerClass();
     call_user_func_array([$controller, $method], $params);
 } catch (\Throwable $e) {
+    error_log('API error: ' . $e);
     http_response_code(500);
     header('Content-Type: application/json');
     echo json_encode([
         'success' => false,
         'error' => [
             'code' => 'INTERNAL_ERROR',
-            'message' => $e->getMessage()
+            'message' => 'Interner Fehler'
         ]
     ], JSON_UNESCAPED_UNICODE);
 }

@@ -95,8 +95,9 @@ class DashboardIntegrationService {
 
         $flightModel->insert([
             'pilot_id' => $pilot['dashboard_id'],
-            'flight_date' => $flightStart,
-            'flight_end_date' => $flightEnd,
+            // The Flug-Dienstbuch stores 'Y-m-d H:i:s' in UTC
+            'flight_date' => gmdate('Y-m-d H:i:s', strtotime($flightStart)),
+            'flight_end_date' => gmdate('Y-m-d H:i:s', strtotime($flightEnd)),
             'flight_location_id' => $locationId,
             'drone_id' => $droneId,
             'battery_number' => $batteryNumber,

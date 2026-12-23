@@ -13,4 +13,8 @@ class Drohne extends BaseModel {
     public function getAllOrdered() {
         return $this->findAll('name ASC');
     }
+    
+    public function saveUavBosDeviceMapping(int $droneId, ?string $deviceId): void {
+        $this->update($droneId, ['uavbos_device_id' => $deviceId]);
+    }
 }

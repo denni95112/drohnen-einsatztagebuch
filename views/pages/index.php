@@ -2,66 +2,93 @@
 /**
  * Index page view
  */
+$laeuft = $aktueller && empty($aktueller['endzeit']);
+$readToken = $aktueller ? \App\Services\ReadTokenService::getToken($aktueller['id']) : '';
+$readUrl = $readToken !== '' ? \App\Services\QRCodeService::generateReadOnlyUrl((int)$aktueller['id']) : '';
+$anzahlText = $anzahlEintraege === 1 ? '1 Protokolleintrag' : $anzahlEintraege . ' Protokolleinträge';
 ?>
 <!DOCTYPE html>
 <html lang="de">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Einsatztagebuch <?php echo $config['navigation_title'] ?></title>
+    <title>Start - Einsatztagebuch</title>
+    <?php include dirname(__DIR__) . '/layouts/head.php'; ?>
     <link rel="stylesheet" href="<?= getVersionedAsset('css/index.css') ?>">
+    <script src="<?= getVersionedAsset('js/index.js') ?>" defer></script>
 </head>
 <body>
-
 <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
+<main>
+    <div class="page-title">
+        <h1>Einsatztagebuch</h1>
+        <a href="/public/index.php?page=neuer_einsatz" class="btn btn-primary btn-big">Neuen Einsatz starten</a>
+    </div>
 
-<div class="button-container">
-    <?php
-    $dashboardLinkUrl = !empty($config['dashboard_url']) ? trim($config['dashboard_url']) : (!empty($config['dashboard_api_url']) ? rtrim(trim($config['dashboard_api_url']), '/') : '');
-    if ($dashboardLinkUrl !== ''):
-    ?>
-        <a href="<?= htmlspecialchars($dashboardLinkUrl) ?>" class="btn-dashboard">Dashboard öffnen</a>
-    <?php endif; ?>
-    <?php if ($isAdmin): ?>
-        <?php if (!empty($dashboardApiManaged)): ?>
-        <a href="/public/index.php?page=drohnen" class="btn">Drohnen anzeigen</a>
-        <a href="/public/index.php?page=personal" class="btn">Personal anzeigen</a>
-        <?php else: ?>
-        <a href="/public/index.php?page=drohnen" class="btn">Drohnenverwaltung</a>
-        <a href="/public/index.php?page=personal" class="btn">Personalverwaltung</a>
+    <?php if (!$aktueller): ?>
+        <section class="card pad prose">
+            <h2>Noch kein Einsatz</h2>
+            <?php if ($isAdmin): ?>
+                <p>Lege zuerst euer <a href="/public/index.php?page=personal">Personal</a> und eure <a href="/public/index.php?page=drohnen">Drohnen</a> an. Danach kannst du den ersten Einsatz starten.</p>
+            <?php else: ?>
+                <p>Sobald du einen Einsatz startest, findest du ihn hier. Personal und Drohnen legt ein Admin an.</p>
+            <?php endif; ?>
+        </section>
+    <?php else: ?>
+        <section class="card pad current <?= $laeuft ? 'running' : '' ?>" id="current-operation">
+            <div>
+                <p class="current-label"><?= $laeuft ? 'Einsatz läuft' : 'Letzter Einsatz' ?></p>
+                <h2><?= htmlspecialchars(ucfirst($aktueller['einsatzart']) . ', ' . $aktueller['adresse']) ?></h2>
+                <p>
+                    <?php if ($laeuft): ?>
+                        Seit <?= date('d.m.Y, H:i', strtotime($aktueller['startzeit'])) ?> Uhr, <?= $anzahlText ?>
+                    <?php else: ?>
+                        <?= date('d.m.Y, H:i', strtotime($aktueller['startzeit'])) ?> Uhr, Dauer <?= $formatDauer($aktueller['startzeit'], $aktueller['endzeit']) ?>, <?= $anzahlText ?>
+                    <?php endif; ?>
+                </p>
+            </div>
+            <?php if ($laeuft): ?>
+                <span class="clock" role="timer" aria-label="Einsatzdauer" data-since="<?= strtotime($aktueller['startzeit']) * 1000 ?>"></span>
+            <?php endif; ?>
+            <a href="/public/index.php?page=dokumentation&amp;einsatz_id=<?= (int)$aktueller['id'] ?>" class="btn <?= $laeuft ? 'btn-primary' : '' ?>">Öffnen</a>
+        </section>
+
+        <?php if ($readUrl !== ''): ?>
+        <section class="card pad share">
+            <img class="qr" src="/api/v1/qr?data=<?= urlencode($readUrl) ?>" width="176" height="176" alt="QR-Code für den Lese-Modus">
+            <div class="stack">
+                <div>
+                    <h2>Mitlesen ohne Anmeldung</h2>
+                    <p class="sub">Der QR-Code öffnet nur diesen Einsatz und erlaubt keine Änderungen.</p>
+                </div>
+                <input type="text" id="read-link" value="<?= htmlspecialchars($readUrl) ?>" readonly aria-label="Link zum Lese-Modus">
+                <div class="actions">
+                    <button type="button" class="btn" id="copy-read-link">Link kopieren</button>
+                    <a class="btn" href="<?= htmlspecialchars($readUrl) ?>">Lese-Modus öffnen</a>
+                </div>
+                <p class="hint" id="copy-status" role="status" hidden></p>
+            </div>
+        </section>
         <?php endif; ?>
     <?php endif; ?>
-    <a href="/public/index.php?page=neuer_einsatz" class="btn">Neuen Einsatz starten</a>
 
-    <?php if ($letzter_einsatz): ?>
-        <a href="/public/index.php?page=dokumentation&einsatz_id=<?= htmlspecialchars($letzter_einsatz) ?>" class="btn">Letzten Einsatz öffnen</a>
+    <?php if ($fruehereEinsaetze): ?>
+        <section class="card list" aria-labelledby="earlier-title">
+            <div class="list-head"><h2 id="earlier-title">Frühere Einsätze</h2><a href="/public/index.php?page=einsatzliste">Alle Einsätze</a></div>
+            <?php foreach ($fruehereEinsaetze as $einsatz): ?>
+            <a class="row earlier" href="/public/index.php?page=dokumentation&amp;einsatz_id=<?= (int)$einsatz['id'] ?>">
+                <span class="num"><?= date('d.m.Y', strtotime($einsatz['startzeit'])) ?></span>
+                <span><strong><?= htmlspecialchars(ucfirst($einsatz['einsatzart'])) ?></strong><span class="sub"><?= htmlspecialchars($einsatz['adresse']) ?></span></span>
+                <?php if (empty($einsatz['endzeit'])): ?>
+                    <span class="state state-air">Läuft</span>
+                <?php else: ?>
+                    <span class="num"><?= $formatDauer($einsatz['startzeit'], $einsatz['endzeit']) ?></span>
+                <?php endif; ?>
+            </a>
+            <?php endforeach; ?>
+        </section>
     <?php endif; ?>
-
-    <?php if ($letzter_einsatz): ?>
-        <a href="/public/index.php?page=read_only&einsatz_id=<?= htmlspecialchars($letzter_einsatz) ?>&token=<?=$config['read_token']?>" class="btn">Letzten Einsatz öffnen (Lese-Modus)</a>
-    <?php endif; ?>
-
-    <?php if ($letzter_einsatz): ?>
-        <?php
-        $read_only_url = getBaseUrl() . "/public/index.php?page=read_only&einsatz_id=" . htmlspecialchars($letzter_einsatz) . "&token=" . $config['read_token'];
-        ?>
-        <div class="qr-container">
-            <p><strong>QR-Code für den Lese-Modus:</strong></p>
-            <img src="/api/v1/qr?data=<?= urlencode($read_only_url) ?>" alt="QR Code">
-        </div>
-        <br><br>
-    <?php endif; ?>
-    <?php if ($isAdmin): ?>
-        <a href="/public/index.php?page=einsatzliste" class="btn">Alle Einsätze</a>
-    <?php endif; ?>
-    <?php if ($isAdmin): ?>
-        <a href="/public/index.php?page=admin" class="btn">Administration</a>
-    <?php endif; ?>
-    <a href="/api/v1/auth/logout" class="btn">Logout</a>
-    <br><br>
-</div>
-
+</main>
 <?php include dirname(__DIR__) . '/layouts/footer.php'; ?>
-
 </body>
 </html>

@@ -10,11 +10,13 @@ Ein webbasiertes Einsatztagebuch für Drohneneinsätze mit Dokumentation, PDF-Ex
 
 - 📋 **Einsatzverwaltung** – Einsätze erfassen, dokumentieren und abschließen
 - 👥 **Personal & Drohnen** – Stammdaten verwalten, optional aus Flug-Dienstbuch
-- 📝 **Live-Dokumentation** – Echtzeit-Einträge, Quick Actions (Start/Landung, Personensuche, Warnung)
+- 📝 **Live-Dokumentation** – Einträge in Echtzeit; Start, Landung, „Person gefunden“ und „Störung“ je Drohne mit einem Klick
 - 📄 **PDF-Export** – Einsatzberichte als PDF
 - 📱 **QR-Code & Lese-Modus** – Token-basierter Zugriff ohne Login
 - 🔗 **Dashboard-Integration** – Optional Anbindung an Drohnen-Flug-und-Dienstbuch
+- 🛰️ **[UAV-BOS](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/UAV-BOS)** – Optional: Mission zuordnen, Flughöhen protokollieren, Flugroute und Flugbücher im PDF
 - 📍 **GPS** – Adresse per GPS ermitteln
+- 🌗 **Oberfläche** – Für Handy, Tablet und PC, helle und dunkle Ansicht
 - 🔐 **Authentifizierung** – Passwort + Admin-Rechte
 - 🔄 **Auto-Updater** – Update-System mit Backup und Rollback
 
@@ -22,14 +24,20 @@ Ein webbasiertes Einsatztagebuch für Drohneneinsätze mit Dokumentation, PDF-Ex
 
 ## 📸 Screenshots
 
-<p float="left">
-  <img src="https://github.com/user-attachments/assets/51af15f9-aebf-4c76-beab-a5310547c811" width="150" />
-  <img src="https://github.com/user-attachments/assets/520e179d-4729-4474-9a41-bb8f0b0db9f0" width="150" />
-  <img src="https://github.com/user-attachments/assets/ee7cdb43-079c-41d1-919b-7f4806e8962b" width="150" />
-  <img src="https://github.com/user-attachments/assets/d84bdc43-6c8d-4f1f-a25e-f192124108a1" width="150" />
-  <img src="https://github.com/user-attachments/assets/380f5333-9a6c-4020-addc-4daf425d1110" width="150" />
-  <img src="https://github.com/user-attachments/assets/efe93dec-3e50-4021-addc-57181499f16f" width="150" />
+<p>
+  <a href="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/startseite.png"><img src="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/startseite.png" alt="Startseite mit laufendem Einsatz" width="400" /></a>
+  <a href="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/dokumentation.png"><img src="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/dokumentation.png" alt="Laufender Einsatz mit Protokoll" width="400" /></a>
+  <a href="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/neuer-einsatz.png"><img src="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/neuer-einsatz.png" alt="Neuer Einsatz" width="400" /></a>
+  <a href="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/einsatzliste.png"><img src="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/einsatzliste.png" alt="Einsatzliste" width="400" /></a>
 </p>
+
+<p>
+  <a href="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/handy-startseite.png"><img src="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/handy-startseite.png" alt="Startseite am Handy" width="190" /></a>
+  <a href="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/handy-dokumentation.png"><img src="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/handy-dokumentation.png" alt="Laufender Einsatz am Handy" width="190" /></a>
+  <a href="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/handy-lese-modus-dunkel.png"><img src="https://raw.githubusercontent.com/wiki/denni95112/drohnen-einsatztagebuch/images/handy-lese-modus-dunkel.png" alt="Lese-Modus am Handy, dunkle Ansicht" width="190" /></a>
+</p>
+
+Weitere Bilder stehen bei den jeweiligen Seiten im [Wiki](https://github.com/denni95112/drohnen-einsatztagebuch/wiki). Alle Daten sind erfunden.
 
 ---
 
@@ -39,14 +47,14 @@ Ein webbasiertes Einsatztagebuch für Drohneneinsätze mit Dokumentation, PDF-Ex
 
 - PHP 7.4+
 - SQLite3-Erweiterung
-- PHP-Erweiterungen: PDO, PDO_SQLITE, cURL, ZipArchive, DOM/XML, GD
+- PHP-Erweiterungen: PDO, PDO_SQLITE, cURL, ZipArchive, DOM/XML, GD, mbstring
 - Webserver (Apache, Nginx, etc.) mit URL-Rewriting (mod_rewrite für Apache)
 
 ### Installation
 
-1. Repository klonen und ins Projektverzeichnis wechseln:
+1. Das [neueste Release](https://github.com/denni95112/drohnen-einsatztagebuch/releases/latest) als ZIP herunterladen und entpacken oder den Branch `release` klonen:
    ```bash
-   git clone https://github.com/denni95112/drohnen-einsatztagebuch.git
+   git clone --branch release https://github.com/denni95112/drohnen-einsatztagebuch.git
    cd drohnen-einsatztagebuch
    ```
 
@@ -54,11 +62,22 @@ Ein webbasiertes Einsatztagebuch für Drohneneinsätze mit Dokumentation, PDF-Ex
 
 3. Berechtigungen setzen (Linux/Unix):
    ```bash
-   chmod -R 755 .
-   chmod -R 777 config/ uploads/ 2>/dev/null || true
+   # Benutzer des Webservers, unter Debian/Ubuntu www-data
+   sudo chown -R www-data:www-data .
    ```
 
 4. Anwendung im Browser aufrufen (z.B. `http://ihre-domain/public/index.php`) – bei fehlender Konfiguration erscheint das Setup. Die [Einrichtung](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Einrichtung) durchführen (Einheit, Ort, Passwörter, Datenbankpfad, optional Dashboard-Integration). Fehlende Bibliotheken (dompdf, phpqrcode) können im Setup heruntergeladen werden.
+
+### Update
+
+Als Admin unter „Verwaltung“ das Update-Tool öffnen. Ablauf und manuelles Update: [Updates](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Updates).
+
+> [!WARNING]
+> **Update von Version 1.1.4 oder älter:** Der alte Updater löscht die Datenbank, wenn sie im Programmordner liegt (z. B. `einsatzbuch.db`), und die `.htaccess`. Vor dem Update die Datenbank herunterladen und die Datei `updater/updater.php` auf dem Server durch die aus dem [neuen Release](https://github.com/denni95112/drohnen-einsatztagebuch/releases/latest) ersetzen.
+
+### Optionale UAV-BOS-Anbindung
+
+Einrichten unter „Verwaltung“ → „Verbindung zu UAV-BOS“. Benötigte Rechte des API-Keys: `missions:read`, `missions:export`, `devices:read`, `telemetry:read`, `flightbooks:read`. Im laufenden Einsatz lässt sich dann eine Mission auswählen. Solange die Seite offen ist, werden die Flughöhen jede Minute abgefragt und Änderungen ab 1 m protokolliert. Mit einem LocationIQ-Key enthält das PDF zusätzlich eine Karte der Flugroute; die Route wird dafür an LocationIQ übertragen. Anleitung: [UAV-BOS](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/UAV-BOS).
 
 ---
 
@@ -72,7 +91,7 @@ Die ausführliche Bedienungsanleitung mit allen Funktionen findet sich im **[Wik
 | Einsätze | [Einsatzliste](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Einsatzliste), [Neuer Einsatz](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Neuer-Einsatz), [Dokumentation](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Dokumentation) |
 | Stammdaten | [Personal verwalten](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Personal-verwalten), [Drohnen verwalten](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Drohnen-verwalten) |
 | Export & Teilen | [PDF-Export](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/PDF-Export), [Lese-Modus und QR-Code](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Lese-Modus-QR-Code) |
-| Admin & Integration | [Admin-Login](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Admin-Login), [Dashboard-Integration](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Dashboard-Integration), [Updates](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Updates) |
+| Admin & Integration | [Admin-Login](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Admin-Login), [Verwaltung](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Verwaltung), [Dashboard-Integration](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Dashboard-Integration), [UAV-BOS](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/UAV-BOS), [Updates](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Updates) |
 | Sonstiges | [Kopfzeilen-Benachrichtigungen](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Kopfzeilen-Benachrichtigungen), [Über](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Über), [Changelog](https://github.com/denni95112/drohnen-einsatztagebuch/wiki/Changelog) |
 
 ---
@@ -81,11 +100,23 @@ Die ausführliche Bedienungsanleitung mit allen Funktionen findet sich im **[Wik
 
 - SQL-Injection-Schutz (Prepared Statements)
 - CSRF-Schutz für alle Formulare und API-Endpunkte
-- Passwort-Hashing (SHA-256), Session- und Cookie-basierte Authentifizierung
+- Passwort-Hashing (bcrypt), Session- und Token-basierte Authentifizierung
 - Token-basierter Lese-Modus
 - Rate Limiting für API und Anmeldung
 - HTTP-Sicherheitsheader (X-Content-Type-Options, X-Frame-Options, etc.)
 - Input-Validierung und XSS-Schutz
+- Gesperrte Ordner und Dateien (Datenbank, Konfiguration, Logs, Backups) über `.htaccess`
+
+**Wichtig:** Die `.htaccess` wirkt nur unter Apache mit `AllowOverride All`. Prüfen: `http://ihre-domain/einsatzbuch.db` darf keinen Download starten. Am sichersten liegt die Datenbank außerhalb des Webverzeichnisses.
+
+Nginx (vor dem PHP-`location`-Block einfügen):
+
+```nginx
+location ~ ^/(\.git|app|backups|cache|config|includes|lib|logs|views)(/|$) { deny all; }
+location ~* \.(sqlite3?|db|log|tmp)$ { deny all; }
+```
+
+IIS: Diese Ordner unter „Anforderungsfilterung“ → „Ausgeblendete Segmente“ eintragen, die Endungen unter „Dateinamenerweiterungen“ verweigern.
 
 ---
 
@@ -103,9 +134,12 @@ Die ausführliche Bedienungsanleitung mit allen Funktionen findet sich im **[Wik
 | `GET/POST/PUT/DELETE /api/v1/personal` | Personal-Verwaltung |
 | `GET/POST/PUT/DELETE /api/v1/drohnen` | Drohnen-Verwaltung |
 | `POST /api/v1/flights` | Flugdaten (Dashboard-Integration) |
+| `GET /api/v1/uavbos/missions` | UAV-BOS-Missionen (nur mit aktiver Verbindung) |
+| `POST /api/v1/uavbos/{einsatzId}/mission` | Mission einem Einsatz zuordnen |
+| `POST /api/v1/uavbos/{einsatzId}/heights` | Flughöhen abfragen und protokollieren |
 | `GET /api/v1/qr?data=...` | QR-Code generieren |
 
-Alle API-Requests erfordern Authentifizierung (außer Lese-Modus) und CSRF-Token. JSON-Responses: `{ "success", "data", "message" }`.
+Alle API-Requests erfordern Authentifizierung (außer Lese-Modus) und bei Änderungen (POST, PUT, DELETE) ein CSRF-Token. JSON-Responses: `{ "success", "data", "message" }`.
 
 ### Releases
 
@@ -121,8 +155,8 @@ Vorher `APP_VERSION` in `includes/version.php` erhöhen und die Version in `incl
 ```
 ├── app/          # MVC (Controllers, Models, Services, Middleware, Utils)
 ├── api/          # RESTful API (router, v1/)
-├── views/        # Layouts, pages, components
-├── public/       # Front Controller (index.php), css, js, img
+├── views/        # Layouts, pages
+├── public/       # Front Controller (index.php), css, js, vendor
 ├── config/       # Konfiguration
 ├── includes/     # version, csrf, security_headers, rate_limit, changelog_data
 ├── lib/          # dompdf, phpqrcode (optional, Setup-Download)

@@ -5,6 +5,9 @@
  */
 
 class Updater {
+    // Obsolete files are only deleted in these folders. Everything else may belong to the user.
+    private const APP_DIRECTORIES = ['api/', 'app/', 'includes/', 'public/', 'updater/', 'views/'];
+    
     private $projectRoot;
     private $githubOwner;
     private $githubRepo;
@@ -55,7 +58,10 @@ class Updater {
             'manifest.json',
             '.git/',
             '.gitignore',
-            'updater/',
+            'web.config',
+            'cacert.pem',
+            'backups/',
+            'db/',
             '*.sqlite',
             '*.sqlite3',
             '*.db'
@@ -244,6 +250,8 @@ class Updater {
         ]);
         
         $backupPath = null;
+        $appBackupPath = null;
+        $newFiles = [];
         $zipPath = null;
         $extractPath = null;
         
@@ -299,6 +307,22 @@ class Updater {
                 'current_files' => count($currentFiles)
             ]);
             
+            // An incomplete release must never delete or overwrite anything
+            if (!in_array('index.php', $releaseFiles) || !in_array('includes/version.php', $releaseFiles)) {
+                throw new Exception('Release is incomplete');
+            }
+            
+            // Back up everything that is changed below, for the rollback
+            $filesToBackup = [];
+            foreach (array_unique(array_merge($currentFiles, $releaseFiles)) as $file) {
+                if (is_file($this->projectRoot . '/' . $file)) {
+                    $filesToBackup[] = $file;
+                } else {
+                    $newFiles[] = $file;
+                }
+            }
+            $appBackupPath = $this->backupAppFiles($filesToBackup, $backupPath . '_app');
+            
             // Delete obsolete files
             $this->log('Removing obsolete files', 'INFO');
             $filesRemoved = 0;
@@ -338,7 +362,8 @@ class Updater {
                         }
                     } else {
                         $filesFailed++;
-                        $this->log('Failed to copy file', 'WARNING', ['file' => $file]);
+                        $this->log('Failed to copy file', 'ERROR', ['file' => $file]);
+                        throw new Exception('Datei konnte nicht geschrieben werden (Schreibrechte prüfen): ' . $file);
                     }
                 }
             }
@@ -385,11 +410,18 @@ class Updater {
             ]);
             
             // Rollback on error
-            if ($backupPath) {
+            $rolledBack = false;
+            if ($appBackupPath) {
                 try {
-                    $this->log('Attempting rollback', 'INFO', ['backup_path' => $backupPath]);
-                    $this->restoreFromBackup($backupPath);
-                    $this->log('Rollback successful', 'INFO');
+                    $this->log('Attempting rollback', 'INFO', ['backup_path' => $appBackupPath]);
+                    foreach ($newFiles as $file) {
+                        if (is_file($this->projectRoot . '/' . $file)) {
+                            @unlink($this->projectRoot . '/' . $file);
+                        }
+                    }
+                    $appRestored = $this->restoreFromBackup($appBackupPath);
+                    $rolledBack = $this->restoreFromBackup($backupPath) && $appRestored;
+                    $this->log($rolledBack ? 'Rollback successful' : 'Rollback incomplete', $rolledBack ? 'INFO' : 'ERROR');
                 } catch (Exception $rollbackError) {
                     $this->log('Rollback failed', 'ERROR', [
                         'error' => $rollbackError->getMessage(),
@@ -412,7 +444,8 @@ class Updater {
                 'files_updated' => 0,
                 'files_removed' => 0,
                 'backup_path' => $backupPath,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
+                'rollback' => $rolledBack
             ];
         }
     }
@@ -457,10 +490,6 @@ class Updater {
                 curl_setopt($ch, CURLOPT_URL, $zipUrl);
                 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
                 curl_setopt($ch, CURLOPT_NOBODY, true);
-                if ($this->debugMode) {
-                    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-                    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-                }
                 curl_exec($ch);
                 $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
                 curl_close($ch);
@@ -538,9 +567,10 @@ class Updater {
         $extractedDirs = glob($extractPath . '/*', GLOB_ONLYDIR);
         if (!empty($extractedDirs)) {
             $topLevelDir = $extractedDirs[0];
-            $files = glob($topLevelDir . '/*');
-            foreach ($files as $file) {
-                $dest = $extractPath . '/' . basename($file);
+            // scandir also returns dotfiles such as .htaccess
+            foreach (array_diff(scandir($topLevelDir), ['.', '..']) as $name) {
+                $file = $topLevelDir . '/' . $name;
+                $dest = $extractPath . '/' . $name;
                 if (is_dir($file)) {
                     $this->copyDirectory($file, $dest);
                 } else {
@@ -570,11 +600,6 @@ class Updater {
                 $relativePath = str_replace($extractPath . DIRECTORY_SEPARATOR, '', $file->getPathname());
                 $relativePath = str_replace('\\', '/', $relativePath);
                 
-                // Filter out updater folder
-                if (strpos($relativePath, 'updater/') === 0) {
-                    continue;
-                }
-                
                 $files[] = $relativePath;
             }
         }
@@ -583,7 +608,7 @@ class Updater {
     }
     
     /**
-     * Get list of current files
+     * Get list of current app files (without user data)
      * @return array List of relative file paths
      */
     private function getCurrentFileList(): array {
@@ -598,8 +623,15 @@ class Updater {
                 $relativePath = str_replace($this->projectRoot . DIRECTORY_SEPARATOR, '', $file->getPathname());
                 $relativePath = str_replace('\\', '/', $relativePath);
                 
-                // Filter protected paths
-                if ($this->isProtectedPath($relativePath)) {
+                // Only app folders, without protected paths
+                $isAppFile = false;
+                foreach (self::APP_DIRECTORIES as $directory) {
+                    if (strpos($relativePath, $directory) === 0) {
+                        $isAppFile = true;
+                        break;
+                    }
+                }
+                if (!$isAppFile || $this->isProtectedPath($relativePath)) {
                     continue;
                 }
                 
@@ -629,7 +661,8 @@ class Updater {
             
             // Pattern match (wildcard)
             if (strpos($protected, '*') !== false) {
-                $pattern = str_replace('*', '.*', preg_quote($protected, '/'));
+                // preg_quote turns * into \*, so replace that
+                $pattern = str_replace('\\*', '.*', preg_quote($protected, '/'));
                 if (preg_match('/^' . $pattern . '$/', $path)) {
                     return true;
                 }
@@ -648,6 +681,10 @@ class Updater {
         @mkdir($backupPath, 0755, true);
         
         foreach ($this->protectedPaths as $protected) {
+            // The backup folder contains the backup itself, .git is never changed
+            if ($protected === 'backups/' || $protected === '.git/') {
+                continue;
+            }
             $sourcePath = $this->projectRoot . '/' . $protected;
             
             if (file_exists($sourcePath)) {
@@ -667,6 +704,25 @@ class Updater {
     }
     
     /**
+     * Back up app files that the update changes
+     * @param array $files Relative file paths
+     * @param string $backupPath Target directory
+     * @return string Path to backup directory
+     */
+    private function backupAppFiles(array $files, string $backupPath): string {
+        foreach ($files as $file) {
+            $dest = $backupPath . '/' . $file;
+            if (!is_dir(dirname($dest))) {
+                @mkdir(dirname($dest), 0755, true);
+            }
+            if (!@copy($this->projectRoot . '/' . $file, $dest)) {
+                throw new Exception('Backup fehlgeschlagen: ' . $file);
+            }
+        }
+        return $backupPath;
+    }
+    
+    /**
      * Restore from backup
      * @param string $backupPath Path to backup directory
      * @return bool Success
@@ -681,6 +737,7 @@ class Updater {
             RecursiveIteratorIterator::SELF_FIRST
         );
         
+        $complete = true;
         foreach ($iterator as $file) {
             if ($file->isFile()) {
                 $relativePath = str_replace($backupPath . DIRECTORY_SEPARATOR, '', $file->getPathname());
@@ -693,11 +750,11 @@ class Updater {
                     @mkdir($destDir, 0755, true);
                 }
                 
-                @copy($file->getPathname(), $destPath);
+                $complete = @copy($file->getPathname(), $destPath) && $complete;
             }
         }
         
-        return true;
+        return $complete;
     }
     
     /**
@@ -760,6 +817,16 @@ class Updater {
     }
     
     /**
+     * Optional CA bundle for servers without one (e.g. PHP on Windows):
+     * place cacert.pem from https://curl.se/ca/cacert.pem in the project root
+     * @return string|null Path or null to use the PHP default
+     */
+    private function getCaFile(): ?string {
+        $file = $this->projectRoot . '/cacert.pem';
+        return is_file($file) ? $file : null;
+    }
+    
+    /**
      * Fetch URL content
      * @param string $url URL to fetch
      * @return string|null Content or null on error
@@ -779,14 +846,12 @@ class Updater {
             curl_setopt($ch, CURLOPT_TIMEOUT, 300);
             curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 30);
             
-            // Skip SSL verification if debugMode is enabled
-            if ($this->debugMode) {
-                curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-                curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-                $this->log('SSL verification disabled (debugMode)', 'INFO');
-            } else {
-                curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-                curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+            // Always verify the server: the downloaded code is installed and executed
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+            $caFile = $this->getCaFile();
+            if ($caFile !== null) {
+                curl_setopt($ch, CURLOPT_CAINFO, $caFile);
             }
             
             $response = curl_exec($ch);
@@ -801,28 +866,6 @@ class Updater {
                     'errno' => $curlErrno,
                     'http_code' => $httpCode
                 ]);
-                
-                // If SSL verification failed, try without verification (less secure but works)
-                if (strpos($curlError, 'SSL') !== false || strpos($curlError, 'certificate') !== false || $curlErrno === 60) {
-                    $this->log('Retrying without SSL verification', 'INFO');
-                    $ch = curl_init();
-                    curl_setopt($ch, CURLOPT_URL, $url);
-                    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-                    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-                    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                        'User-Agent: Drohnen-Einsatztagebuch-Updater',
-                        'Accept: application/vnd.github.v3+json'
-                    ]);
-                    curl_setopt($ch, CURLOPT_TIMEOUT, 300);
-                    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 30);
-                    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-                    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-                    
-                    $response = curl_exec($ch);
-                    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-                    $curlError = curl_error($ch);
-                    curl_close($ch);
-                }
             }
             
             if ($httpCode === 200 && $response !== false) {
@@ -841,10 +884,10 @@ class Updater {
         } elseif (ini_get('allow_url_fopen')) {
             $this->log('Using file_get_contents (allow_url_fopen)', 'INFO');
             
-            // Skip SSL verification if debugMode is enabled
-            $sslVerify = !$this->debugMode;
-            if ($this->debugMode) {
-                $this->log('SSL verification disabled for file_get_contents (debugMode)', 'INFO');
+            $sslOptions = ['verify_peer' => true, 'verify_peer_name' => true];
+            $caFile = $this->getCaFile();
+            if ($caFile !== null) {
+                $sslOptions['cafile'] = $caFile;
             }
             
             $context = stream_context_create([
@@ -856,41 +899,13 @@ class Updater {
                     ],
                     'timeout' => 300
                 ],
-                'ssl' => [
-                    'verify_peer' => $sslVerify,
-                    'verify_peer_name' => $sslVerify
-                ]
+                'ssl' => $sslOptions
             ]);
             
             $response = @file_get_contents($url, false, $context);
             if ($response !== false) {
                 $this->log('URL fetched successfully via file_get_contents', 'INFO', ['size' => strlen($response)]);
                 return $response;
-            }
-            
-            // Try without SSL verification if first attempt failed and not in debug mode
-            if (!$this->debugMode) {
-                $this->log('Retrying file_get_contents without SSL verification', 'INFO');
-                $context = stream_context_create([
-                    'http' => [
-                        'method' => 'GET',
-                        'header' => [
-                            'User-Agent: Drohnen-Einsatztagebuch-Updater',
-                            'Accept: application/vnd.github.v3+json'
-                        ],
-                        'timeout' => 300
-                    ],
-                    'ssl' => [
-                        'verify_peer' => false,
-                        'verify_peer_name' => false
-                    ]
-                ]);
-                
-                $response = @file_get_contents($url, false, $context);
-                if ($response !== false) {
-                    $this->log('URL fetched successfully via file_get_contents (no SSL)', 'INFO', ['size' => strlen($response)]);
-                    return $response;
-                }
             }
             
             $this->log('file_get_contents failed', 'ERROR', ['url' => $url]);
@@ -986,7 +1001,11 @@ class Updater {
      */
     private function getPhpApiVersion(): string {
         $version = PHP_VERSION;
-        if (version_compare($version, '8.3', '>=')) {
+        if (version_compare($version, '8.5', '>=')) {
+            return '20250925';
+        } elseif (version_compare($version, '8.4', '>=')) {
+            return '20240924';
+        } elseif (version_compare($version, '8.3', '>=')) {
             return '20230831';
         } elseif (version_compare($version, '8.2', '>=')) {
             return '20220829';
@@ -1038,16 +1057,16 @@ class Updater {
                     if (!empty($extData['so_files'])) {
                         $diagnosis .= "\n- " . $ext . ".so-Dateien gefunden: " . implode(', ', $extData['so_files']);
                         if ($wrongVersion && $apiVersion) {
-                            $diagnosis .= "\n- ⚠️ WARNUNG: Gefundene " . $ext . ".so ist für API-Version " . $apiVersion . 
+                            $diagnosis .= "\n- Achtung: Die gefundene " . $ext . ".so ist für API-Version " . $apiVersion . 
                                         " aber PHP " . PHP_VERSION . " benötigt " . $expectedApi;
                         }
                     }
                     
                     $message = "PHP 'zip'-Extension ist nicht geladen.\n\n" . $diagnosis . "\n\n" .
-                        "⚠️ Installationsmethoden:\n\n";
+                        "Installation:\n\n";
                     
                     if ($wrongVersion && $apiVersion) {
-                        $message .= "⚠️ PROBLEM: Sie haben " . $ext . ".so für eine andere PHP-Version!\n\n" .
+                        $message .= "Du hast " . $ext . ".so für eine andere PHP-Version.\n\n" .
                             "Lösung:\n" .
                             "  1. php-zip neu installieren:\n" .
                             "     sudo apt-get remove php-zip\n" .

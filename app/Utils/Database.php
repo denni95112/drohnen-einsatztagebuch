@@ -51,6 +51,23 @@ class Database {
         return $this->db;
     }
     
+    private function getColumns(string $table): array {
+        return array_column($this->db->query("PRAGMA table_info({$table})")->fetchAll(PDO::FETCH_ASSOC), 'name');
+    }
+    
+    private function addColumnIfMissing(string $table, string $column, string $definition): void {
+        if (!in_array($column, $this->getColumns($table), true)) {
+            $this->db->exec("ALTER TABLE {$table} ADD COLUMN {$column} {$definition}");
+        }
+    }
+    
+    private function dropIfColumnMissing(string $table, string $column): void {
+        $columns = $this->getColumns($table);
+        if ($columns !== [] && !in_array($column, $columns, true)) {
+            $this->db->exec("DROP TABLE {$table}");
+        }
+    }
+    
     private function initializeSchema() {
         $this->db->exec("CREATE TABLE IF NOT EXISTS personal (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -72,6 +89,8 @@ class Database {
             endzeit DATETIME DEFAULT NULL
         )");
         
+        $this->addColumnIfMissing('einsatz', 'uavbos_mission_id', 'TEXT DEFAULT NULL');
+        
         $this->db->exec("CREATE TABLE IF NOT EXISTS einsatz_personal (
             einsatz_id INTEGER,
             personal_id INTEGER
@@ -88,6 +107,33 @@ class Database {
         $this->db->exec("CREATE TABLE IF NOT EXISTS drohnen (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL
+        )");
+        
+        $this->addColumnIfMissing('drohnen', 'uavbos_device_id', 'TEXT DEFAULT NULL');
+        
+        $this->db->exec("CREATE TABLE IF NOT EXISTS uavbos_height_state (
+            einsatz_id INTEGER NOT NULL,
+            device_id TEXT NOT NULL,
+            last_height_m REAL NOT NULL,
+            last_recorded_at TEXT NOT NULL,
+            PRIMARY KEY (einsatz_id, device_id)
+        )");
+        
+        // Development versions created these tables with other columns. They only hold
+        // logins, so replace them; everyone has to log in once more.
+        $this->dropIfColumnMissing('auth_tokens', 'fingerprint');
+        $this->dropIfColumnMissing('login_attempts', 'ip_address');
+        
+        $this->db->exec("CREATE TABLE IF NOT EXISTS auth_tokens (
+            token_hash TEXT PRIMARY KEY,
+            is_admin INTEGER NOT NULL DEFAULT 0,
+            fingerprint TEXT NOT NULL,
+            expires_at INTEGER NOT NULL
+        )");
+        
+        $this->db->exec("CREATE TABLE IF NOT EXISTS login_attempts (
+            ip_address TEXT NOT NULL,
+            attempted_at INTEGER NOT NULL
         )");
         
         // Create indexes

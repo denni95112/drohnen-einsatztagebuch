@@ -16,85 +16,94 @@ if (!isset($config)) {
 
 $currentVersion = defined('APP_VERSION') ? APP_VERSION : '1.0.0';
 $versionUpdate = checkForNewVersion($currentVersion, $config);
-?>
-<header class="page-header">
-    <div class="header-content">
-        <?php 
-        // Simple path handling: if script is in updater directory, use ../ prefix
-        $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
-        $basePath = (strpos($scriptName, '/updater/') !== false || strpos($scriptName, '\\updater\\') !== false) ? '../' : '';
-        
-        // Logo URL via logo.php so it works with any document root (public/ or project root)
-        $logoUrl = (!empty($config['logo_path']) && function_exists('getLogoUrl')) ? getLogoUrl() : '';
-        // Logo link: absolute path to index so it works from any page
-        $indexPath = $basePath ? $basePath . 'public/index.php' : '/public/index.php';
-        $logoFullPath = dirname(__DIR__, 2) . '/' . ltrim($config['logo_path'] ?? '', '/');
-        if (!empty($config['logo_path']) && file_exists($logoFullPath)): ?>
-            <a href="<?= htmlspecialchars($indexPath) ?>" class="header-logo-link">
-                <img src="<?= htmlspecialchars($logoUrl) ?>" alt="Logo" class="header-logo">
-            </a>
-        <?php endif; ?>
-        <h1>Einsatztagebuch <?php echo htmlspecialchars($config['navigation_title']) ?></h1>
-        <a href="https://github.com/denni95112/drohnen-einsatztagebuch/wiki" target="_blank" rel="noopener noreferrer" class="header-wiki-btn" title="Anleitung (Wiki)">Wiki</a>
-        <?php if ($versionUpdate): 
-            // Determine if user is admin and set appropriate link
-            $isAdminForLink = false;
-            if (function_exists('isAdminAuthenticated')) {
-                $isAdminForLink = isAdminAuthenticated();
-            }
-            
-            if ($isAdminForLink) {
-                // Admin: link to updater tool
-                $notificationUrl = $basePath . 'updater/updater_page.php';
-                $notificationTarget = '';
-            } else {
-                // Non-admin: link to GitHub
-                $notificationUrl = $versionUpdate['url'];
-                $notificationTarget = ' target="_blank"';
-            }
-        ?>
-            <a href="<?= htmlspecialchars($notificationUrl) ?>"<?= $notificationTarget ?> class="version-notification" title="Neue Version <?= htmlspecialchars($versionUpdate['new_version']) ?> verfügbar!">
-                <span class="notification-icon">🔔</span>
-                <span class="notification-badge">Neu</span>
-            </a>
-        <?php endif; ?>
+
+require_once dirname(__DIR__, 2) . '/includes/icons.php';
+
+$inUpdater = strpos($_SERVER['SCRIPT_NAME'] ?? '', '/updater/') !== false;
+$currentPage = $inUpdater ? 'admin' : (string)($_GET['page'] ?? 'index');
+$hasLogo = !empty($config['logo_path']) && file_exists(dirname(__DIR__, 2) . '/' . ltrim($config['logo_path'], '/'));
+$logoUrl = $inUpdater ? '../public/logo.php' : getLogoUrl();
+$unitName = htmlspecialchars($config['navigation_title'] ?? '', ENT_QUOTES, 'UTF-8');
+
+// Setup, read-only view and public pages have no navigation
+$showNav = !empty($config) && !in_array($currentPage, ['setup', 'read_only', 'login'], true) && isAuthenticated();
+$navIsAdmin = $showNav && isAdminAuthenticated();
+
+$navLatest = null;
+if ($showNav) {
+    try {
+        $latestId = (new \App\Models\Einsatz())->getLastId();
+        $navLatest = $latestId ? (new \App\Models\Einsatz())->find($latestId) : null;
+    } catch (\Throwable $e) {
+        $navLatest = null; // The navigation must also work without a database
+    }
+}
+
+/**
+ * One entry of the navigation
+ * @param array $pages Pages on which the entry is marked as current (first one is the target)
+ */
+$navItem = function (array $pages, string $icon, string $label, string $query = '', string $dot = '', bool $markCurrent = true) use ($currentPage): string {
+    $current = $markCurrent && in_array($currentPage, $pages, true) ? ' aria-current="page"' : '';
+    return '<a class="nav-item" href="/public/index.php?page=' . $pages[0] . $query . '"' . $current . '>' . icon($icon)
+        . '<span>' . $label . '</span>' . ($dot !== '' ? '<i class="dot" title="' . $dot . '"></i>' : '') . '</a>';
+};
+
+echo iconSprite();
+if (!$showNav): ?>
+<header class="topbar">
+    <div class="brand">
+        <?php if ($hasLogo): ?><img src="<?= htmlspecialchars($logoUrl) ?>" alt=""><?php endif; ?>
+        <span><b>Einsatztagebuch</b><span><?= $unitName ?></span></span>
     </div>
+    <button type="button" class="btn btn-small" data-theme-toggle><span>Dunkle Ansicht</span></button>
 </header>
-<script>
-(function() {
-    function adjustHeaderLogo() {
-        const headerTitle = document.querySelector('.page-header h1');
-        const headerLogo = document.querySelector('.header-logo');
-        
-        if (!headerTitle || !headerLogo) return;
-        
-        const titleHeight = headerTitle.scrollHeight;
-        const lineHeight = parseFloat(getComputedStyle(headerTitle).lineHeight);
-        const isTwoLines = titleHeight > lineHeight * 1.5;
-        
-        if (isTwoLines) {
-            headerLogo.classList.add('scaled');
-        } else {
-            headerLogo.classList.remove('scaled');
-        }
+<?php else:
+    // An older operation belongs to the list, not to the entry of the latest one
+    $showsOlder = $currentPage === 'dokumentation' && $navLatest && (int)($_GET['einsatz_id'] ?? 0) !== (int)$navLatest['id'];
+    $navMain = $navItem(['index'], 'home', 'Start');
+    if ($navLatest) {
+        $navMain .= $navItem(['dokumentation'], 'drone', 'Einsatz', '&einsatz_id=' . (int)$navLatest['id'], empty($navLatest['endzeit']) ? 'Einsatz läuft' : '', !$showsOlder);
     }
-    
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', adjustHeaderLogo);
-    } else {
-        adjustHeaderLogo();
+    $navMain .= $navItem(['neuer_einsatz'], 'plus', 'Neu');
+    if ($navIsAdmin) {
+        $navMain .= $navItem($showsOlder ? ['einsatzliste', 'dokumentation'] : ['einsatzliste'], 'list', 'Einsätze');
     }
-    
-    window.addEventListener('resize', adjustHeaderLogo);
-    
-    const headerTitle = document.querySelector('.page-header h1');
-    if (headerTitle) {
-        const observer = new MutationObserver(adjustHeaderLogo);
-        observer.observe(headerTitle, { 
-            childList: true, 
-            characterData: true, 
-            subtree: true 
-        });
+    $otherApp = trim($config['dashboard_url'] ?? '') ?: trim($config['dashboard_api_url'] ?? '');
+    if (!preg_match('#^https?://#i', $otherApp)) {
+        $otherApp = '';
     }
-})();
-</script>
+
+    ob_start();
+    if ($navIsAdmin): ?>
+        <?= $navItem(['personal'], 'user', 'Personal') ?>
+        <?= $navItem(['drohnen'], 'drone', 'Drohnen') ?>
+        <?= $navItem(['admin'], 'settings', 'Verwaltung') ?>
+    <?php endif; ?>
+    <div class="nav-sep"></div>
+    <?php if ($versionUpdate): ?>
+        <a class="nav-item" href="<?= $navIsAdmin ? '/updater/updater_page.php' : htmlspecialchars($versionUpdate['url']) ?>"<?= $navIsAdmin ? '' : ' target="_blank" rel="noopener noreferrer"' ?>><?= icon('bell') ?><span>Version <?= htmlspecialchars($versionUpdate['new_version']) ?> verfügbar</span><i class="dot"></i></a>
+    <?php endif; ?>
+    <button type="button" class="nav-item" data-theme-toggle><?= icon('theme') ?><span>Dunkle Ansicht</span></button>
+    <a class="nav-item" href="https://github.com/denni95112/drohnen-einsatztagebuch/wiki" target="_blank" rel="noopener noreferrer"><?= icon('help') ?><span>Hilfe</span></a>
+    <?= $navItem(['about', 'changelog'], 'info', 'Über die App') ?>
+    <a class="nav-item" href="/api/v1/auth/logout"><?= icon('logout') ?><span>Abmelden</span></a>
+    <?php if ($otherApp !== ''): ?>
+        <div class="nav-sep"></div>
+        <a class="nav-item" href="<?= htmlspecialchars($otherApp) ?>"><?= icon('swap') ?><span>Flug- und Dienstbuch</span></a>
+    <?php endif;
+    $navMore = ob_get_clean(); ?>
+<script>document.body.classList.add('has-nav');</script>
+<nav class="rail" aria-label="Hauptmenü">
+    <a class="brand" href="/public/index.php?page=index">
+        <?php if ($hasLogo): ?><img src="<?= htmlspecialchars($logoUrl) ?>" alt=""><?php endif; ?>
+        <span><b>Einsatztagebuch</b><span><?= $unitName ?></span></span>
+    </a>
+    <?= $navMain . $navMore ?>
+</nav>
+<div class="more" id="more-menu"><nav class="more-panel" aria-label="Weitere Seiten"><?= $navMore ?></nav></div>
+<nav class="tabs" aria-label="Hauptmenü">
+    <?= $navMain ?>
+    <button type="button" class="nav-item" data-more-toggle aria-expanded="false"><?= icon('more') ?><span>Mehr</span><?php if ($versionUpdate): ?><i class="dot"></i><?php endif; ?></button>
+</nav>
+<?php endif; ?>

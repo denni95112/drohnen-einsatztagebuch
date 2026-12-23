@@ -76,30 +76,6 @@ function requireAdminAuth() {
 }
 
 /**
- * Set login cookie with password
- *
- * @param string $password Password to encode and store
- * @return void
- */
-function setLoginCookie($password) {
-    AuthService::setLoginCookie($password);
-}
-
-/**
- * Get password from cookie
- *
- * @return string Decoded password or empty string if cookie not set
- */
-function getPasswortFromCookie() {
-    $config = getConfig();
-    if (!isset($_COOKIE[$config['token_name']])) {
-        return '';
-    }
-    $cookie_value = $_COOKIE[$config['token_name']];
-    return base64_decode($cookie_value);
-}
-
-/**
  * Log out user and delete cookie
  *
  * @return void

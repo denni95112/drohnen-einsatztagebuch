@@ -24,7 +24,7 @@ function is_absolute_path($path) {
  * When the document root is the public/ folder, SCRIPT_NAME is often /index.php
  * and paths become /css/… (no /public/ prefix).
  *
- * @param string $path Relative path inside public/ (e.g. 'css/styles.css')
+ * @param string $path Relative path inside public/ (e.g. 'css/ui.css')
  * @return string URL path starting with /
  */
 function getPublicAssetUrlPath($path) {
@@ -48,7 +48,7 @@ function getPublicAssetUrlPath($path) {
 /**
  * Get versioned asset URL (for cache busting)
  * 
- * @param string $path Relative path to the asset (e.g., 'css/styles.css')
+ * @param string $path Relative path to the asset (e.g., 'css/ui.css')
  * @return string Path with version query parameter appended
  */
 function getVersionedAsset($path) {
@@ -93,39 +93,56 @@ function getLogoUrl() {
 }
 
 /**
+ * File extension for an uploaded logo, based on its content. Type and name sent by the
+ * browser can be forged (e.g. logo.php).
+ *
+ * @param array $file Entry from $_FILES
+ * @return string|null Extension or null if the file is not an allowed image
+ */
+function getLogoExtension(array $file): ?string {
+    $extensions = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/gif' => 'gif',
+        'image/svg+xml' => 'svg',
+        'image/webp' => 'webp'
+    ];
+    if (extension_loaded('fileinfo')) {
+        return $extensions[(new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name'])] ?? null;
+    }
+    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    $ext = $ext === 'jpeg' ? 'jpg' : $ext;
+    return in_array($ext, $extensions, true) ? $ext : null;
+}
+
+/**
  * Write config array to config file (used when updating multiple keys at once to avoid read cache issues).
  * @param array $config Full config array to write
  * @return bool Success status
  */
 function writeConfig(array $config) {
     $configFile = __DIR__ . '/config/config.php';
-    $content = "<?php\nreturn [\n";
-    foreach ($config as $k => $v) {
-        if (is_array($v)) {
-            $content .= "    '{$k}' => [\n";
-            foreach ($v as $subKey => $subValue) {
-                $subValueEscaped = addslashes($subValue);
-                $content .= "        '{$subKey}' => '{$subValueEscaped}',\n";
-            }
-            $content .= "    ],\n";
-        } elseif (is_bool($v)) {
-            $content .= "    '{$k}' => " . ($v ? 'true' : 'false') . ",\n";
-        } elseif (is_numeric($v) && !is_string($v)) {
-            $content .= "    '{$k}' => {$v},\n";
-        } else {
-            $vEscaped = addslashes((string) $v);
-            $content .= "    '{$k}' => '{$vEscaped}',\n";
-        }
-    }
-    $content .= "];\n";
-    $backupFile = $configFile . '.backup.' . time();
-    @copy($configFile, $backupFile);
-    $result = file_put_contents($configFile, $content) !== false;
+    // var_export escapes every value correctly
+    $content = "<?php\nreturn " . var_export($config, true) . ";\n";
+    
+    // Write to a temporary file and swap it in, so a crash cannot leave a broken config.
+    // The name ends in .php, so the web server never delivers its content.
+    $tempFile = dirname($configFile) . '/config.' . bin2hex(random_bytes(8)) . '.tmp.php';
+    $result = @file_put_contents($tempFile, $content) === strlen($content);
     if ($result) {
-        @unlink($backupFile);
-        if (function_exists('opcache_invalidate')) {
-            opcache_invalidate($configFile, true);
+        $mode = @fileperms($configFile);
+        if ($mode !== false) {
+            @chmod($tempFile, $mode & 0777);
         }
+        $result = @rename($tempFile, $configFile);
+    }
+    if (!$result) {
+        // The folder may be read-only while the file itself is writable
+        @unlink($tempFile);
+        $result = file_put_contents($configFile, $content, LOCK_EX) !== false;
+    }
+    if ($result && function_exists('opcache_invalidate')) {
+        @opcache_invalidate($configFile, true);
     }
     return $result;
 }
@@ -151,41 +168,7 @@ function updateConfig($key, $value) {
     // Update the value
     $config[$key] = $value;
     
-    // Write back to file, preserving structure
-    $content = "<?php\nreturn [\n";
-    
-    foreach ($config as $k => $v) {
-        if (is_array($v)) {
-            $content .= "    '{$k}' => [\n";
-            foreach ($v as $subKey => $subValue) {
-                $subValueEscaped = addslashes($subValue);
-                $content .= "        '{$subKey}' => '{$subValueEscaped}',\n";
-            }
-            $content .= "    ],\n";
-        } elseif (is_bool($v)) {
-            $content .= "    '{$k}' => " . ($v ? 'true' : 'false') . ",\n";
-        } elseif (is_numeric($v) && !is_string($v)) {
-            $content .= "    '{$k}' => {$v},\n";
-        } else {
-            $vEscaped = addslashes($v);
-            $content .= "    '{$k}' => '{$vEscaped}',\n";
-        }
-    }
-    
-    $content .= "];\n";
-    
-    // Create backup before writing
-    $backupFile = $configFile . '.backup.' . time();
-    @copy($configFile, $backupFile);
-    
-    $result = file_put_contents($configFile, $content) !== false;
-    
-    // Remove backup if write was successful
-    if ($result) {
-        @unlink($backupFile);
-    }
-    
-    return $result;
+    return writeConfig($config);
 }
 
 /**

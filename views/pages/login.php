@@ -4,6 +4,8 @@
  */
 require_once dirname(__DIR__, 2) . '/bootstrap.php';
 
+require_once dirname(__DIR__, 2) . '/includes/icons.php';
+
 use App\Services\AuthService;
 
 $error = '';
@@ -20,7 +22,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: /public/index.php?page=index');
         exit();
     } else {
-        $error = 'Falsches Passwort!';
+        $error = AuthService::isLoginBlocked()
+            ? 'Zu viele fehlgeschlagene Anmeldeversuche. Bitte versuch es in 15 Minuten noch einmal.'
+            : 'Falsches Passwort. Bitte versuch es noch einmal.';
     }
 }
 ?>
@@ -29,33 +33,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - <?php echo $config['navigation_title'] ?></title>
-    <link rel="stylesheet" href="<?= getVersionedAsset('css/login.css') ?>">
+    <title>Anmelden - <?= htmlspecialchars($config['navigation_title'] ?? 'Einsatztagebuch') ?></title>
+    <?php include dirname(__DIR__) . '/layouts/head.php'; ?>
 </head>
 <body>
-    <div class="login-container">
-        <?php 
-        $logoPath = dirname(__DIR__, 2) . '/' . ($config['logo_path'] ?? '');
-        $logoUrl = function_exists('getLogoUrl') ? getLogoUrl() : '';
-        if (!empty($config['logo_path']) && file_exists($logoPath)): ?>
-            <img src="<?= htmlspecialchars($logoUrl) ?>" alt="Logo" class="login-logo">
+<?= iconSprite() ?>
+<main class="solo">
+    <form method="post" action="/public/index.php?page=login" class="solo-box">
+        <?php if (!empty($config['logo_path']) && file_exists(dirname(__DIR__, 2) . '/' . $config['logo_path'])): ?>
+            <img src="<?= htmlspecialchars(getLogoUrl()) ?>" alt="" class="logo">
+        <?php else: ?>
+            <svg class="mark" aria-hidden="true"><use href="#i-drone"/></svg>
         <?php endif; ?>
-        <h1>Login</h1>
-        <h3><?php echo $config['navigation_title'] ?></h3>
-        <form method="post" action="/public/index.php?page=login" class="login-form">
-            <div class="form-group">
-                <input type="password" id="password" name="password" placeholder="Passwort eingeben" required>
-            </div>
-            <?php if ($error): ?>
-                <p class="error-message"><?php echo $error; ?></p>
-            <?php endif; ?>
-            <button type="submit" class="btn-login">Einloggen</button>
-        </form>
-        <footer>
-            <p>MIT License - Erstellt von <a href="https://github.com/denni95112">Dennis Bögner</a></p>
-            <p>Version <?php echo defined('APP_VERSION') ? APP_VERSION : '1.0.0'; ?></p>
-            <p><a href="https://github.com/denni95112/drohnen-einsatztagebuch">GitHub</a></p>
-        </footer>
-    </div>
+        <div>
+            <h1>Einsatztagebuch</h1>
+            <p class="sub"><?= htmlspecialchars($config['navigation_title'] ?? '') ?></p>
+        </div>
+        <?php if ($error): ?>
+            <p class="error-message" role="alert"><?= htmlspecialchars($error) ?></p>
+        <?php endif; ?>
+        <div class="field">
+            <label for="password">Passwort</label>
+            <input type="password" id="password" name="password" autocomplete="current-password" required autofocus>
+        </div>
+        <button type="submit" class="btn btn-primary btn-big">Anmelden</button>
+        <p class="hint">Du bleibst auf diesem Gerät 30 Tage angemeldet.</p>
+    </form>
+</main>
+<?php include dirname(__DIR__) . '/layouts/footer.php'; ?>
 </body>
 </html>

@@ -6,6 +6,48 @@
 
 $changelog = [
     [
+        'version' => '1.1.5',
+        'date' => '2026-12-23',
+        'changes' => [
+            'Nach dem Update ist eine erneute Anmeldung nötig. Früher geteilte Lese-Links und QR-Codes sind ungültig',
+            'Abgeschlossene Einsätze können nicht mehr geändert werden (außer der Einsatznummer)',
+            'Schutz vor Passwort-Raten: Sperre für 15 Minuten nach 5 Fehlversuchen',
+        ],
+        'bugfixes' => [
+            'Updater löschte die Datenbank, wenn sie im Programmordner lag, die .htaccess und das eigene Backup',
+            'Einsatzprotokolle waren ohne Anmeldung abrufbar; jeder Lese-Link öffnet jetzt nur noch seinen Einsatz',
+            'Das Passwort stand lesbar im Cookie',
+            'Datenbank, Konfiguration und Logs sind unter Apache nicht mehr direkt abrufbar',
+            'Schutz vor gefälschten Anfragen fremder Webseiten (CSRF)',
+            'Protokollzeiten in deutscher Ortszeit statt UTC, falls der Server keine Zeitzone vorgibt',
+            'Meldung, wenn ein Flug nicht ins Flug-Dienstbuch eingetragen werden konnte',
+            'Anführungszeichen im Protokoll und im Namen der Einheit',
+            'Lange Wartezeiten ohne Internetverbindung',
+            'Fehler 500 bei der Anmeldung, wenn vorher ein Entwicklungsstand installiert war',
+        ],
+        'new_features' => [
+            'UAV-BOS-Anbindung (optional): Mission einem Einsatz zuordnen, Flughöhen automatisch protokollieren, Drohnen, Flugbücher und Flugroute im PDF',
+            'Neues Design für beide Apps: gleiche Navigation, helle und dunkle Ansicht, große Schaltflächen, gut am Handy bedienbar',
+        ]
+    ],
+    [
+        'version' => '1.1.4',
+        'date' => '2026-05-29',
+        'changes' => [
+            'Dokumentation: Quick Actions, Einsatz-Nr. und Personal in einem Akkordeon; Quick Actions standardmäßig geöffnet',
+            'Dokumentation: Einsatznummer auch nach Abschluss des Einsatzes bearbeitbar (Tab „Einsatz-Nr.“)',
+            'Dokumentation: Quick-Action-Karten für Drohnen nebeneinander mit horizontalem Scrollen',
+            'Personal-Auswahl (Dokumentation und Neuer Einsatz): zweispaltige Checkbox-Liste mit kompakterem Abstand',
+            'Flug-Dienstbuch-API: deaktivierte Piloten werden nicht mehr in Auswahllisten angezeigt (Personal-Tab, Neuer Einsatz, Quick Actions)',
+        ],
+        'bugfixes' => [
+            'Dokumentation: Tab „Personal“ fehlte bei aktivierter Dashboard-API – wieder verfügbar',
+            'Dokumentation: Anwesendes Personal wurde bei API-Betrieb aus der lokalen Datenbank statt aus aktiven Flug-Dienstbuch-Piloten geladen',
+        ],
+        'new_features' => [
+        ]
+    ],
+    [
         'version' => '1.1.3',
         'date' => '2026-04-01',
         'changes' => [

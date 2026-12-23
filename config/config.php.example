@@ -11,11 +11,20 @@ return [
     'read_token' => 'GENERATE_READ_TOKEN',
     'database_path' => 'einsatzbuch.db',
     // Optional:
+    // 'timezone' => 'Europe/Berlin',
     // 'logo_path' => 'uploads/logo_filename.png',
     // 'path_to_dashboard_db' => 'path/to/dashboard.db',
     // 'dashboard_url' => 'https://your-dashboard-url.com',
     // API integration (optional; if set, used instead of path_to_dashboard_db):
     // 'dashboard_api_url' => 'https://your-flug-dienstbuch.example.com',
     // 'dashboard_api_token' => 'API token from Flug-Dienstbuch Admin → API-Tokens',
+    // UAV-BOS (optional): missions, flight heights and more data in the PDF
+    // 'uav_bos' => [
+    //     'enabled' => true,
+    //     'api_url' => 'https://customer-api.beta.uav-bos.de', // without /v1
+    //     'api_token' => 'lic_live_...',
+    // ],
+    // LocationIQ (optional): map with the flight route in the PDF
+    // 'locationiq' => ['api_key' => 'YOUR_LOCATIONIQ_API_KEY'],
 ];
 

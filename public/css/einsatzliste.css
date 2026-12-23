@@ -1,22 +1,28 @@
-.download-btn {
-    width: auto !important;
-    padding: 0.5rem 1rem !important;
-    font-size: 0.9rem !important;
-    white-space: nowrap;
-}
+/* List of operations */
+#einsatzTabelle td { padding-block: 12px; }
+#einsatzTabelle .num { font-size: 18px; white-space: nowrap; }
+.what strong, .what .sub { display: block; overflow-wrap: anywhere; }
+.what strong { font-weight: 600; font-size: 17px; }
+#einsatzTabelle .actions { flex-wrap: nowrap; justify-content: flex-end; }
+th button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; font-weight: 600; }
+th:has(button) { padding-block: 0; }
+th button::after { content: ""; border: 5px solid transparent; }
+th[aria-sort="ascending"] button, th[aria-sort="descending"] button { color: var(--act); }
+th[aria-sort="ascending"] button::after { border-bottom-color: currentColor; translate: 0 -3px; }
+th[aria-sort="descending"] button::after { border-top-color: currentColor; translate: 0 3px; }
+/* The table heads sort on wide screens */
+.toolbar #operation-sort { display: none; }
 
-@media (max-width: 768px) {
-    .download-btn {
-        padding: 0.5rem 0.75rem !important;
-        font-size: 0.85rem !important;
-    }
+@media (max-width: 1100px) and (min-width: 601px) {
+    #einsatzTabelle th, #einsatzTabelle td { padding-inline: 10px; }
+    /* Date and time below each other leave room for the place */
+    #einsatzTabelle [data-label="Beginn"] .num, #einsatzTabelle [data-label="Ende"] .num { display: block; width: min-content; white-space: normal; }
 }
-
-@media (max-width: 480px) {
-    .download-btn {
-        width: 100% !important;
-        display: block;
-        text-align: center;
-        padding: 0.625rem !important;
-    }
+@media (max-width: 600px) {
+    .toolbar #operation-sort { display: block; width: 100%; }
+    #einsatzTabelle tr { display: flex; flex-direction: column; }
+    #einsatzTabelle td { padding-block: 4px; }
+    #einsatzTabelle .what { order: -1; }
+    #einsatzTabelle .actions { margin-top: 6px; }
+    #einsatzTabelle .btn { flex: 1; }
 }

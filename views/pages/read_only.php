@@ -5,59 +5,85 @@
 require_once dirname(__DIR__, 2) . '/bootstrap.php';
 
 use App\Models\Einsatz;
+use App\Services\AuthService;
+use App\Services\ReadTokenService;
 
 $config = include dirname(__DIR__, 2) . '/config/config.php';
 
-if (!isset($_GET['token']) || $_GET['token'] !== $config['read_token']) {
-    die("Ungültiger Token! Zugriff verweigert.");
-}
+$einsatz_id = (int)($_GET['einsatz_id'] ?? 0);
+$token = $_GET['token'] ?? null;
+$einsatz = false;
 
 if (!isset($_GET['einsatz_id'])) {
     http_response_code(400);
-    exit(json_encode(["error" => "Keine Einsatz-ID angegeben."]));
+    $problem = 'In diesem Link fehlt der Einsatz. Bitte scanne den QR-Code noch einmal oder lass dir den Link neu schicken.';
+} elseif (!ReadTokenService::isValid($einsatz_id, $token)) {
+    http_response_code(403);
+    $problem = 'Dieser Link ist ungültig oder abgelaufen. Bitte lass dir den aktuellen QR-Code zeigen.';
+} else {
+    $einsatz = (new Einsatz())->getWithPersonal($einsatz_id);
+    if (!$einsatz) {
+        http_response_code(404);
+        $problem = 'Diesen Einsatz gibt es nicht mehr.';
+    }
 }
-
-$einsatz_id = (int)$_GET['einsatz_id'];
-
-$einsatzModel = new Einsatz();
-$einsatz = $einsatzModel->find($einsatz_id);
-
-if (!$einsatz) {
-    die("Einsatz nicht gefunden.");
-}
+$laeuft = $einsatz && empty($einsatz['endzeit']);
 ?>
 <!DOCTYPE html>
 <html lang="de">
 <head>
     <meta charset="UTF-8">
-    <title>Einsatz-Dokumentation Lesemodus</title>
-    <link rel="stylesheet" href="<?= getVersionedAsset('css/styles.css') ?>">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <title>Einsatz mitlesen - Einsatztagebuch</title>
+    <?php include dirname(__DIR__) . '/layouts/head.php'; ?>
+    <?php if ($einsatz): ?>
+    <link rel="stylesheet" href="<?= getVersionedAsset('css/read_only.css') ?>">
+    <script src="<?= getVersionedAsset('js/read_only.js') ?>" defer></script>
+    <?php endif; ?>
 </head>
-<body data-einsatz-id="<?= htmlspecialchars($einsatz_id) ?>">
+<body<?php if ($einsatz): ?> data-einsatz-id="<?= $einsatz_id ?>" data-read-token="<?= htmlspecialchars($token) ?>"<?php endif; ?>>
 <?php include dirname(__DIR__) . '/layouts/header.php'; ?>
-<h2>Einsatz-Dokumentation (Lese-Modus) (#<?= htmlspecialchars($einsatz['einsatznummer']) ?>)</h2>
+<main>
+<?php if (!$einsatz): ?>
+    <section class="card pad prose">
+        <h1>Mitlesen nicht möglich</h1>
+        <p role="alert"><?= htmlspecialchars($problem) ?></p>
+    </section>
+<?php else: ?>
+    <div class="page-title">
+        <div>
+            <h1><?= htmlspecialchars(ucfirst($einsatz['einsatzart'] ?: 'Einsatz')) ?></h1>
+            <p class="sub">Einsatz <?= htmlspecialchars($einsatz['einsatznummer']) ?>, nur Lesen</p>
+        </div>
+        <div class="operation-state">
+            <span class="state <?= $laeuft ? 'state-air' : '' ?>" id="operation-state"><?= $laeuft ? 'Einsatz läuft' : 'Abgeschlossen' ?></span>
+            <?php if ($laeuft): ?><span class="clock" id="operation-clock" role="timer" aria-label="Einsatzdauer" data-since="<?= strtotime($einsatz['startzeit']) * 1000 ?>"></span><?php endif; ?>
+        </div>
+    </div>
 
-<br><br>
+    <p class="note note-stop" id="connection-error" role="alert" hidden></p>
 
-<table id="eintraegeTabelle">
-    <thead>
-        <tr>
-            <th>#</th>
-            <th onclick="sortTable(1)">Zeitpunkt 🔽</th>
-            <th>Text</th>
-        </tr>
-    </thead>
-    <tbody>
-        <!-- Einträge werden per JavaScript geladen -->
-    </tbody>
-</table>
+    <div class="toolbar log-toolbar">
+        <p class="sub" id="last-update">Lade Protokoll…</p>
+        <div class="seg" id="log-order" role="group" aria-label="Reihenfolge">
+            <button type="button" data-order="desc" aria-pressed="true">Neueste zuerst</button>
+            <button type="button" data-order="asc" aria-pressed="false">Älteste zuerst</button>
+        </div>
+    </div>
 
-<br>
-<a href="/public/index.php?page=index" class="back-btn">Zurück zur Übersicht</a>
-
+    <div class="card">
+        <table id="eintraegeTabelle" hidden>
+            <thead class="visually-hidden"><tr><th>Uhrzeit</th><th>Eintrag</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <p class="empty" id="log-empty">Lade Protokoll…</p>
+    </div>
+<?php endif; ?>
+<?php if (AuthService::isAuthenticated()): ?>
+    <div class="actions"><a href="/public/index.php?page=index" class="btn">Zurück zur Übersicht</a></div>
+<?php endif; ?>
+</main>
 <?php include dirname(__DIR__) . '/layouts/footer.php'; ?>
-
-<script src="<?= getVersionedAsset('js/read_only.js') ?>"></script>
-
 </body>
 </html>

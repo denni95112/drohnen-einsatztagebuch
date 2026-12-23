@@ -29,6 +29,8 @@ class AuthController extends BaseController {
                 'authenticated' => true,
                 'is_admin' => AuthService::isAdminAuthenticated()
             ], 'Login successful');
+        } elseif (AuthService::isLoginBlocked()) {
+            $this->error('Too many failed logins', 'RATE_LIMIT_EXCEEDED', 429);
         } else {
             $this->error('Invalid password', 'INVALID_CREDENTIALS', 401);
         }

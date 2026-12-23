@@ -1,6 +1,7 @@
 <?php
 namespace App\Models;
 
+use App\Utils\Validator;
 use PDO;
 
 /**
@@ -21,7 +22,14 @@ class Einsatz extends BaseModel {
                 LEFT JOIN personal p2 ON e.dokumentierende_id = p2.id
                 ORDER BY e.id DESC";
         $stmt = $this->db->query($sql);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return array_map([$this, 'decodeTexts'], $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+    
+    private function decodeTexts(array $einsatz): array {
+        foreach (['einsatznummer', 'adresse', 'einsatzart'] as $field) {
+            $einsatz[$field] = Validator::decodeStoredText($einsatz[$field]);
+        }
+        return $einsatz;
     }
     
     /**
@@ -36,7 +44,8 @@ class Einsatz extends BaseModel {
                 LEFT JOIN personal p2 ON e.dokumentierende_id = p2.id
                 WHERE e.id = ?");
         $stmt->execute([$id]);
-        return $stmt->fetch(PDO::FETCH_ASSOC);
+        $einsatz = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $einsatz ? $this->decodeTexts($einsatz) : false;
     }
     
     /**
@@ -106,8 +115,8 @@ class Einsatz extends BaseModel {
             $stmt->execute([$id]);
             $zeilennummer = (int)$stmt->fetchColumn() + 1;
             
-            $stmt = $this->db->prepare("INSERT INTO einsatz_dokumentation (einsatz_id, zeilennummer, zeitpunkt, text) VALUES (?, ?, datetime('now', 'localtime'), ?)");
-            $stmt->execute([$id, $zeilennummer, 'Ende der Dokumentation']);
+            $stmt = $this->db->prepare("INSERT INTO einsatz_dokumentation (einsatz_id, zeilennummer, zeitpunkt, text) VALUES (?, ?, ?, ?)");
+            $stmt->execute([$id, $zeilennummer, date('Y-m-d H:i:s'), 'Ende der Dokumentation']);
         }
         
         // Set end time
@@ -116,8 +125,8 @@ class Einsatz extends BaseModel {
         $currentEnd = $stmt->fetchColumn();
         
         if (!$currentEnd) {
-            $stmt = $this->db->prepare("UPDATE einsatz SET endzeit = datetime('now', 'localtime') WHERE id = ?");
-            $stmt->execute([$id]);
+            $stmt = $this->db->prepare("UPDATE einsatz SET endzeit = ? WHERE id = ?");
+            $stmt->execute([date('Y-m-d H:i:s'), $id]);
         }
         
         return true;
