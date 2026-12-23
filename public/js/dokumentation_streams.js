@@ -78,8 +78,6 @@
         const { streams } = state;
         el('streams-count').textContent = streams.length ? String(streams.length) : 'keine';
         el('streams-list').replaceChildren(...streams.map(row));
-        el('streams-shared').checked = state.shared;
-        el('streams-share').hidden = !streams.length;
         // Closed means nothing is loaded in the background
         Streams.sync(el('streams-frames'), box.open && !document.body.classList.contains('side-closed') ? streams.filter(stream => opened.has(stream.id)) : []);
         document.getElementById('log-area').classList.toggle('with-streams', box.open);
@@ -91,6 +89,7 @@
         showMessage('');
         try {
             state = await request(action, body);
+            document.dispatchEvent(new Event('streams-change'));
             return true;
         } catch (error) {
             showMessage(error.message);
@@ -108,6 +107,7 @@
             const answer = await request('');
             if (busy || JSON.stringify(answer) === JSON.stringify(state)) return;
             state = answer;
+            document.dispatchEvent(new Event('streams-change'));
             render();
         } catch (error) { /* next try in a minute */ }
     }
@@ -120,7 +120,6 @@
         state.streams.filter(stream => !known.has(stream.id) && !stream.fixed).slice(-1).forEach(stream => opened.add(stream.id));
         render();
     });
-    el('streams-shared').addEventListener('change', event => change('share', { shared: event.target.checked }));
     box.addEventListener('toggle', render);
     document.addEventListener('side-change', render);
     document.addEventListener('visibilitychange', refresh);

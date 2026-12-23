@@ -46,12 +46,18 @@
 @media (min-width: 1500px) {
     .has-side { padding-right: 78px; }
     .has-side .columns { display: grid; grid-template-columns: minmax(780px, 1120px) minmax(400px, 1fr); }
-    .has-side main { width: 100%; padding-right: 0; }
+    /* The shorter one of both sides stays in view while the longer one scrolls */
+    .has-side main { position: sticky; top: var(--main-top, 0px); align-self: start; width: 100%; padding-right: 0; }
     /* It scrolls with the page and stops at its end, --side-top comes from the script */
     .has-side .side { position: sticky; top: var(--side-top, 26px); margin: 26px 18px 36px 24px; }
     .has-side .side .number-form { grid-template-columns: minmax(0, 1fr) auto; }
-    /* As high as possible without scrolling while the other sections are closed */
-    .has-side #live-map { height: clamp(300px, calc(100vh - 460px), 900px); }
+    /* The script fills the free height, so that the map stays in view beside a long log */
+    .has-side #live-map { min-height: 0; height: var(--map-height, 400px); }
+    .has-side .live-card { gap: 6px; padding: 9px 13px; }
+    .has-side .live-values { grid-template-columns: repeat(4, auto); }
+    .has-side .live-values dd { font-size: 20px; }
+    /* The state beside the name says the same */
+    .has-side .live-card.old .hint { display: none; }
     .has-side #streams-frames { grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
     .has-side.side-closed .columns { grid-template-columns: minmax(0, 1fr); }
     .has-side.side-closed main { max-width: none; padding-right: 24px; }
@@ -91,7 +97,7 @@
 @keyframes new-entry { from { background: var(--act-soft); } }
 @media (prefers-reduced-motion: reduce) { .log .new td { animation: none; } }
 
-.change summary { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 18px; font-weight: 600; cursor: pointer; list-style: none; }
+.change summary { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 4px 18px; font-weight: 600; cursor: pointer; list-style: none; }
 .change summary::-webkit-details-marker { display: none; }
 .change summary::before { content: ""; width: 9px; height: 9px; border: solid var(--act); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
 .change[open] summary::before { transform: rotate(45deg); }
@@ -127,3 +133,8 @@
 /* Very long names wrap instead of widening the page */
 .chip { max-width: 100%; }
 .chip > span { min-width: 0; overflow-wrap: anywhere; }
+
+/* Settings and link of the situation monitor */
+.monitor-share { padding-top: 16px; border-top: 1px solid var(--line); }
+.monitor-share h3 { font-size: 17px; }
+.monitor-share .qr { width: 200px; height: 200px; border: 1px solid var(--line); border-radius: var(--radius-s); background: #FFFFFF; image-rendering: pixelated; }

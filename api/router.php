@@ -22,7 +22,8 @@ use App\Controllers\{
     FlightsController,
     UavBosController,
     LiveController,
-    StreamsController
+    StreamsController,
+    MonitorController
 };
 
 use App\Middleware\CSRFMiddleware;
@@ -128,6 +129,13 @@ $routes = [
             '{id}/add' => 'add',
             '{id}/remove' => 'remove',
             '{id}/share' => 'share'
+        ]
+    ],
+    'monitor' => [
+        'controller' => MonitorController::class,
+        'routes' => [
+            '{id}' => 'show',
+            '{id}/save' => 'save'
         ]
     ]
 ];

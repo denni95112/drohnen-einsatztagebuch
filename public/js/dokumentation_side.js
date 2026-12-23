@@ -12,6 +12,7 @@
     const wide = window.matchMedia('(min-width: 1500px)');
     const column = el('side-column');
     const side = document.querySelector('.side');
+    const main = document.querySelector('main');
     const toggle = el('side-toggle');
     const sections = [el('uavbos'), el('edit-operation')].filter(Boolean);
     const buttons = [...document.querySelectorAll('#side-bar [data-section]')];
@@ -42,8 +43,15 @@
         if (changed) document.dispatchEvent(new Event('side-change'));
     }
 
-    // A column that is higher than the window stops at its end, otherwise its end could never be reached
+    // A side that is higher than the window stops at its end, otherwise its end could never be reached
     function stick() {
+        const map = el('live-map');
+        // Not while a section is open: the map would jump with every click
+        if (map && map.offsetHeight && !side.querySelector('details[open]')) {
+            const others = side.offsetHeight - map.offsetHeight;
+            side.style.setProperty('--map-height', `${Math.max(220, Math.min(900, window.innerHeight - others - 2 * GAP))}px`);
+        }
+        main.style.setProperty('--main-top', `${Math.min(0, window.innerHeight - main.offsetHeight)}px`);
         side.style.setProperty('--side-top', `${Math.min(GAP, window.innerHeight - side.offsetHeight - GAP)}px`);
     }
 
@@ -81,7 +89,9 @@
     side.querySelectorAll('details').forEach(section => section.addEventListener('toggle', mark));
     sections.forEach(section => section.addEventListener('toggle', mark));
     if (el('live')) new MutationObserver(mark).observe(el('live'), { attributes: true, attributeFilter: ['hidden'] });
-    new ResizeObserver(stick).observe(side);
+    const sizes = new ResizeObserver(stick);
+    sizes.observe(side);
+    sizes.observe(main);
     window.addEventListener('resize', stick);
     wide.addEventListener('change', apply);
     apply();

@@ -102,6 +102,8 @@ class Database {
         $this->addColumnIfMissing('einsatz', 'weather_station_id', 'TEXT DEFAULT NULL');
         // Show the streams also to viewers of the monitor link without login
         $this->addColumnIfMissing('einsatz', 'streams_shared', 'INTEGER NOT NULL DEFAULT 0');
+        // Elements of the situation monitor as JSON, see MonitorService
+        $this->addColumnIfMissing('einsatz', 'monitor_items', 'TEXT DEFAULT NULL');
         
         $this->db->exec("CREATE TABLE IF NOT EXISTS einsatz_personal (
             einsatz_id INTEGER,

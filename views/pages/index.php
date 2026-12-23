@@ -5,8 +5,7 @@
 $laeuft = $aktueller && empty($aktueller['endzeit']);
 $readToken = $aktueller ? \App\Services\ReadTokenService::getToken($aktueller['id']) : '';
 $readUrl = $readToken !== '' ? \App\Services\QRCodeService::generateReadOnlyUrl((int)$aktueller['id']) : '';
-$monitorToken = $laeuft ? \App\Services\ReadTokenService::getToken($aktueller['id'], \App\Services\ReadTokenService::MONITOR) : '';
-$monitorUrl = $monitorToken !== '' ? getBaseUrl() . '/public/index.php?page=lagemonitor&einsatz_id=' . (int)$aktueller['id'] . '&token=' . $monitorToken : '';
+$monitorUrl = $laeuft ? \App\Services\MonitorService::getUrl((int)$aktueller['id']) : '';
 $anzahlText = $anzahlEintraege === 1 ? '1 Protokolleintrag' : $anzahlEintraege . ' Protokolleinträge';
 ?>
 <!DOCTYPE html>
@@ -17,6 +16,7 @@ $anzahlText = $anzahlEintraege === 1 ? '1 Protokolleintrag' : $anzahlEintraege .
     <title>Start - Einsatztagebuch</title>
     <?php include dirname(__DIR__) . '/layouts/head.php'; ?>
     <link rel="stylesheet" href="<?= getVersionedAsset('css/index.css') ?>">
+    <script src="<?= getVersionedAsset('js/copy_link.js') ?>" defer></script>
     <script src="<?= getVersionedAsset('js/index.js') ?>" defer></script>
 </head>
 <body>
@@ -81,7 +81,7 @@ $anzahlText = $anzahlEintraege === 1 ? '1 Protokolleintrag' : $anzahlEintraege .
                     <h2>Lagemonitor teilen</h2>
                     <p class="sub">Karte, Drohnen, Wetter und Protokoll auf einer Seite, zum Beispiel für den Einsatzleitwagen.</p>
                 </div>
-                <p class="note note-air">Dieser Link zeigt ohne Anmeldung auch die Live-Positionen eurer Drohnen. Die Live-Daten enden, sobald du den Einsatz abschließt.</p>
+                <p class="note note-air">Dieser Link zeigt ohne Anmeldung auch die Live-Positionen eurer Drohnen. Er funktioniert nur, bis du den Einsatz abschließt. Was er zeigt, stellst du im Einsatz unter „Lagemonitor“ ein.</p>
                 <input type="text" id="monitor-link" value="<?= htmlspecialchars($monitorUrl) ?>" readonly aria-label="Link zum Lagemonitor">
                 <div class="actions">
                     <button type="button" class="btn" id="copy-monitor-link">Link kopieren</button>
