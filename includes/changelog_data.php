@@ -22,6 +22,7 @@ $changelog = [
             'UAV-BOS: Ohne Zugriff auf die Flugbücher fehlten im PDF alle Missionsdaten',
         ],
         'new_features' => [
+            'Einsatzbericht (PDF) neu gestaltet: Logo, Einsatzdauer, deutsche Datumsangaben, übersichtliche Tabellen und Seitenzahlen; laufende Einsätze sind als vorläufig gekennzeichnet',
         ]
     ],
     [
