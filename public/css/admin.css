@@ -15,3 +15,7 @@
     .actions .btn, .admin-line button[type="submit"] { width: 100%; }
     .admin-line input { flex-basis: 150px; }
 }
+
+.admin-stream { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.admin-stream div { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.admin-stream .btn { flex: none; width: auto; }

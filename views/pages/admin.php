@@ -5,6 +5,7 @@
 require_once dirname(__DIR__, 2) . '/bootstrap.php';
 
 use App\Models\Drohne;
+use App\Models\Stream;
 use App\Services\AuthService;
 use App\Services\DashboardApiService;
 use App\Services\UavBosApiService;
@@ -403,6 +404,7 @@ if (isset($_POST['delete_all_einsaetze'])) {
         $db->exec("DELETE FROM einsatz_personal");
         $db->exec("DELETE FROM uavbos_height_state");
         $db->exec("DELETE FROM uavbos_cache");
+        $db->exec("DELETE FROM streams WHERE einsatz_id IS NOT NULL");
         $db->exec("DELETE FROM einsatz");
         $db->commit();
         header("Location: /public/index.php?page=admin&success=einsaetze_geloescht");
@@ -490,6 +492,24 @@ if (isset($_POST['update_password'])) {
     } else {
         die("Fehler beim Schreiben der Konfiguration");
     }
+}
+
+$streamError = null;
+if (isset($_POST['add_stream'])) {
+    $streamError = (new Stream())->add(null, (string)($_POST['stream_name'] ?? ''), (string)($_POST['stream_url'] ?? ''));
+    if ($streamError === null) {
+        header("Location: /public/index.php?page=admin&success=stream_gespeichert");
+        exit;
+    }
+}
+
+if (isset($_POST['delete_stream'])) {
+    $stream = (new Stream())->find((int)$_POST['delete_stream']);
+    if ($stream && $stream['einsatz_id'] === null) {
+        (new Stream())->delete($stream['id']);
+    }
+    header("Location: /public/index.php?page=admin&success=stream_geloescht");
+    exit;
 }
 
 if (isset($_POST['save_beta_updates'])) {
@@ -655,6 +675,8 @@ $savedKey = ' placeholder="••••••••••••••••"';
             "db_geloescht" => "Die Datenbank wurde gelöscht.",
             "db_neu_erstellt" => "Die Datenbank wurde neu angelegt.",
             "einheit_geaendert" => "Der Name der Einheit wurde geändert.",
+            "stream_gespeichert" => "Der Stream wurde gespeichert. Er steht jetzt in jedem laufenden Einsatz.",
+            "stream_geloescht" => "Der Stream wurde entfernt.",
             "beta_an" => "Beta-Versionen werden jetzt als Update angeboten.",
             "beta_aus" => "Es werden nur noch fertige Versionen als Update angeboten.",
             "passwort_geaendert" => "Das Admin-Passwort wurde geändert.",
@@ -825,6 +847,33 @@ $savedKey = ' placeholder="••••••••••••••••"';
             <div><button type="submit" name="save_uavbos_drone_mappings" class="btn">Zuordnung speichern</button></div>
         </form>
         <?php endif; endif; ?>
+    </section>
+
+    <!-- Live streams -->
+    <section class="card pad stack" id="streams">
+        <h2>Livestreams</h2>
+        <p class="sub">Feste Links stehen in jedem laufenden Einsatz und im Lagemonitor. Weitere Links kannst du im Einsatz selbst hinzufügen.</p>
+        <?php if ($streamError !== null): ?><p class="note note-stop" role="alert"><?= htmlspecialchars($streamError) ?></p><?php endif; ?>
+        <?php foreach ((new Stream())->getForEinsatz(null) as $stream): ?>
+        <form method="post" action="<?= $adminUrl ?>" class="admin-stream" onsubmit="return confirm('Diesen Stream aus allen Einsätzen entfernen?');">
+            <?= csrfField() ?>
+            <div><strong><?= htmlspecialchars($stream['name']) ?></strong><span class="hint"><?= htmlspecialchars($stream['url']) ?></span></div>
+            <button type="submit" name="delete_stream" value="<?= $stream['id'] ?>" class="btn btn-small btn-danger" aria-label="Stream <?= htmlspecialchars($stream['name']) ?> entfernen">Entfernen</button>
+        </form>
+        <?php endforeach; ?>
+        <form method="post" action="<?= $adminUrl ?>#streams" class="stack">
+            <?= csrfField() ?>
+            <div class="field">
+                <label for="stream_name">Name</label>
+                <input type="text" id="stream_name" name="stream_name" maxlength="60" placeholder="z. B. Matrice 30T" autocomplete="off" value="<?= $streamError !== null ? htmlspecialchars((string)($_POST['stream_name'] ?? '')) : '' ?>" required>
+            </div>
+            <div class="field">
+                <label for="stream_url">Freigabe-Link oder iframe-Code</label>
+                <input type="text" id="stream_url" name="stream_url" placeholder="https://beta.uav-bos.de/embed/…" autocomplete="off" aria-describedby="stream-hint" value="<?= $streamError !== null ? htmlspecialchars((string)($_POST['stream_url'] ?? '')) : '' ?>" required>
+                <p class="hint" id="stream-hint">Zum Beispiel ein Freigabe-Link aus UAV-BOS. Die andere Seite muss das Einbetten erlauben.</p>
+            </div>
+            <div><button type="submit" name="add_stream" class="btn">Stream hinzufügen</button></div>
+        </form>
     </section>
 
     <!-- Logo -->

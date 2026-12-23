@@ -100,6 +100,8 @@ class Database {
         // Per operation: show the live map on the page of the log, use a weather station
         $this->addColumnIfMissing('einsatz', 'live_visible', 'INTEGER NOT NULL DEFAULT 1');
         $this->addColumnIfMissing('einsatz', 'weather_station_id', 'TEXT DEFAULT NULL');
+        // Show the streams also to viewers of the monitor link without login
+        $this->addColumnIfMissing('einsatz', 'streams_shared', 'INTEGER NOT NULL DEFAULT 0');
         
         $this->db->exec("CREATE TABLE IF NOT EXISTS einsatz_personal (
             einsatz_id INTEGER,
@@ -127,6 +129,13 @@ class Database {
             last_height_m REAL NOT NULL,
             last_recorded_at TEXT NOT NULL,
             PRIMARY KEY (einsatz_id, device_id)
+        )");
+        
+        $this->db->exec("CREATE TABLE IF NOT EXISTS streams (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            einsatz_id INTEGER DEFAULT NULL,
+            name TEXT NOT NULL,
+            url TEXT NOT NULL
         )");
         
         // Answers of UAV-BOS, shared by all viewers

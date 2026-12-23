@@ -11,6 +11,7 @@ use App\Services\ReadTokenService;
 
 // Map tiles need the origin as referrer, but no other server may see the token
 header('Referrer-Policy: strict-origin');
+header(contentSecurityPolicy('https:'));
 
 $einsatz_id = (int)($_GET['einsatz_id'] ?? 0);
 $token = $_GET['token'] ?? null;
@@ -40,9 +41,11 @@ if (!$hasToken && !$loggedIn) {
     <?php if ($problem === ''): ?>
     <link rel="stylesheet" href="<?= getVersionedAsset('vendor/leaflet/leaflet.css') ?>">
     <link rel="stylesheet" href="<?= getVersionedAsset('css/live_map.css') ?>">
+    <link rel="stylesheet" href="<?= getVersionedAsset('css/streams.css') ?>">
     <link rel="stylesheet" href="<?= getVersionedAsset('css/lagemonitor.css') ?>">
     <script src="<?= getVersionedAsset('vendor/leaflet/leaflet.js') ?>" defer></script>
     <script src="<?= getVersionedAsset('js/live_map.js') ?>" defer></script>
+    <script src="<?= getVersionedAsset('js/streams.js') ?>" defer></script>
     <script src="<?= getVersionedAsset('js/lagemonitor.js') ?>" defer></script>
     <?php endif; ?>
 </head>
@@ -87,10 +90,14 @@ if (!$hasToken && !$loggedIn) {
 </main>
 
 <main class="monitor-live" id="monitor-live" hidden>
-    <section class="card monitor-map" aria-label="Karte">
+    <div class="monitor-main">
+    <div class="chips" id="monitor-sources" role="group" aria-label="Anzeigen" hidden></div>
+    <section class="card monitor-map" id="monitor-map-card" aria-label="Karte">
         <div id="monitor-map"></div>
         <p class="note" id="map-hint" hidden>Für diesen Einsatz ist kein Ort auf der Karte gespeichert.</p>
     </section>
+    <section class="monitor-streams" id="monitor-streams" aria-label="Livestreams" hidden></section>
+    </div>
     <div class="monitor-side">
         <section class="monitor-drones" aria-labelledby="drones-title">
             <h2 id="drones-title">Drohnen</h2>
