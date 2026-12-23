@@ -12,6 +12,7 @@ use App\Models\Dokumentation;
 use App\Models\Personal;
 use App\Models\Drohne;
 use App\Models\Stream;
+use App\Utils\Validator;
 
 AuthService::requireAuth();
 requireCSRFToken();
@@ -42,6 +43,21 @@ if (isset($_POST['einsatznummer_aktualisieren'])) {
     $einsatznummer = trim($_POST['einsatznummer'] ?? '');
     $einsatzModel = new Einsatz();
     $einsatzModel->update($einsatz_id, ['einsatznummer' => $einsatznummer]);
+    header("Location: /public/index.php?page=dokumentation&einsatz_id=" . $einsatz_id);
+    exit;
+}
+
+if (isset($_POST['einsatzdaten_aktualisieren'])) {
+    $einsatzart = trim((string)($_POST['einsatzart'] ?? ''));
+    $adresse = trim(preg_replace('/\s+/u', ' ', (string)($_POST['adresse'] ?? '')) ?? '');
+    $lat = trim((string)($_POST['gps_lat'] ?? ''));
+    $lng = trim((string)($_POST['gps_lng'] ?? ''));
+    $hasPosition = is_numeric($lat) && is_numeric($lng);
+    if ($einsatzart === '' || $adresse === '' || ($hasPosition && (!Validator::gpsLatitude($lat) || !Validator::gpsLongitude($lng)))) {
+        http_response_code(422);
+        die("Art und Einsatzort dürfen nicht leer sein, Koordinaten müssen gültig sein. Es wurde nichts geändert.");
+    }
+    (new Einsatz())->correct($einsatz_id, $einsatzart, $adresse, $hasPosition ? [$lat, $lng] : null);
     header("Location: /public/index.php?page=dokumentation&einsatz_id=" . $einsatz_id);
     exit;
 }
@@ -334,7 +350,7 @@ $e = function ($text): string {
     </details>
     <?php endif; ?>
 
-    <details class="card change">
+    <details class="card change" id="edit-operation">
         <summary><?= $einsatz_abgeschlossen ? 'Einsatznummer ändern' : 'Einsatzdaten ändern' ?></summary>
         <div class="pad stack">
             <form method="post" class="number-form">
@@ -345,7 +361,31 @@ $e = function ($text): string {
                 </div>
                 <button type="submit" class="btn" name="einsatznummer_aktualisieren">Nummer speichern</button>
             </form>
-            <?php if (!$einsatz_abgeschlossen): ?>
+            <?php if (!$einsatz_abgeschlossen): $hasPosition = is_numeric($einsatz['gps_lat']) && is_numeric($einsatz['gps_lng']); ?>
+            <form method="post" class="stack edit-form" id="operation-form" data-latitude="<?= $hasPosition ? $e($einsatz['gps_lat']) : '' ?>" data-longitude="<?= $hasPosition ? $e($einsatz['gps_lng']) : '' ?>">
+                <?= csrfField() ?>
+                <input type="hidden" name="gps_lat" value="">
+                <input type="hidden" name="gps_lng" value="">
+                <input type="hidden" name="einsatzdaten_aktualisieren" value="1">
+                <div class="field">
+                    <label for="einsatzart">Art des Einsatzes</label>
+                    <select id="einsatzart" name="einsatzart" autocomplete="off" required>
+                        <?php foreach (array_unique(array_merge(Einsatz::ARTEN, array_filter([$einsatz['einsatzart']]))) as $art): ?>
+                        <option value="<?= $e($art) ?>"<?= $art === $einsatz['einsatzart'] ? ' selected' : '' ?>><?= $e(ucfirst($art)) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="adresse">Einsatzort</label>
+                    <input type="text" id="adresse" name="adresse" value="<?= $e($einsatz['adresse']) ?>" pattern=".*\S.*" title="Adresse oder Beschreibung des Ortes" autocomplete="off" required>
+                    <?php if ($hasPosition): ?><div><button type="button" class="btn btn-small" id="address-from-position">Aus Koordinaten ermitteln</button></div><?php endif; ?>
+                </div>
+                <label class="check"><input type="checkbox" id="move-position" autocomplete="off"> Auch den Punkt auf der Karte auf diese Adresse setzen</label>
+                <p class="hint" id="operation-status" role="status" hidden></p>
+                <p class="note note-stop message" id="operation-message" role="alert" hidden></p>
+                <div><button type="submit" class="btn">Art und Ort speichern</button></div>
+                <p class="hint">Jede Änderung steht mit altem und neuem Wert im Protokoll.</p>
+            </form>
             <form method="post" class="stack">
                 <?= csrfField() ?>
                 <div class="field" role="group" aria-labelledby="present-label">
@@ -384,6 +424,8 @@ $e = function ($text): string {
 <?php if (!$einsatz_abgeschlossen): ?>
 <script src="<?= getVersionedAsset('js/streams.js') ?>"></script>
 <script src="<?= getVersionedAsset('js/dokumentation_streams.js') ?>"></script>
+<script src="<?= getVersionedAsset('js/address.js') ?>"></script>
+<script src="<?= getVersionedAsset('js/dokumentation_edit.js') ?>"></script>
 <?php endif; ?>
 </body>
 </html>

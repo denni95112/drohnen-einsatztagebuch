@@ -47,6 +47,7 @@
     .has-side :is(main, .site-footer) { width: calc(100vw - var(--rail) - var(--side) - 30px); margin-right: 0; }
     .has-side main { padding-right: 24px; }
     .has-side .side { position: fixed; top: 0; right: 0; bottom: 0; width: calc(var(--side) + 30px); padding: 26px 30px 26px 0; overflow-y: auto; overscroll-behavior: contain; }
+    .has-side .side .number-form { grid-template-columns: minmax(0, 1fr) auto; }
     .has-side #live-map { height: clamp(300px, 56vh, 900px); }
     .has-side #streams-frames { grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
 }
@@ -85,6 +86,7 @@
 .number-form { display: grid; grid-template-columns: minmax(0, 260px) auto; justify-content: start; align-items: end; gap: 10px; }
 .number-form .btn { min-height: 48px; }
 #uavbos .number-form { grid-template-columns: minmax(0, 480px) auto; }
+.edit-form { max-width: 560px; }
 
 /* Two narrow cards side by side or a phone: full names need the width */
 @media (max-width: 1100px) {
