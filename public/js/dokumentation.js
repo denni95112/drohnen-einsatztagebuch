@@ -503,20 +503,21 @@
             saveButton.disabled = false;
         });
 
-        // -- Live situation: every 10 seconds while it is visible --
+        // -- Live situation: every 10 seconds while it is open. Each device remembers whether it is --
+        const LIVE_KEY = 'operation-live-closed';
         const LIVE_INTERVAL = 10000;
         const SETTINGS_INTERVAL = 60000; // Weather and changes of other devices
         const LIVE_MAX_AGE = 30000; // One lost answer is normal with bad reception
         const WEATHER_MAX_AGE = 180000;
         const live = document.getElementById('live');
-        const liveToggle = document.getElementById('live-toggle');
         const liveNote = document.getElementById('live-note');
         const liveTime = document.getElementById('live-time');
         const mapBox = document.getElementById('live-map');
         const droneBox = document.getElementById('live-drones');
         const weatherLine = document.getElementById('weather');
         const weatherOn = document.getElementById('weather-on');
-        let liveVisible = live.dataset.visible === '1';
+        try { live.open = localStorage.getItem(LIVE_KEY) !== '1'; } catch (error) { /* stays open */ }
+        let liveOpen = live.open;
         let station = weatherOn.dataset.station;
         let operation = null;
         let map = null;
@@ -529,7 +530,7 @@
         let weatherAt = Date.now();
         let liveError = '';
 
-        const liveShown = () => liveVisible && mission() !== '' && !ended && !document.body.classList.contains('side-closed');
+        const liveShown = () => live.open && mission() !== '' && !ended && !document.body.classList.contains('side-closed');
 
         // The outage is announced once, the regular updates never
         const showLiveNote = text => {
@@ -551,7 +552,6 @@
             live.hidden = mission() === '';
             document.getElementById('live-body').hidden = !shown;
             document.getElementById('log-area').classList.toggle('with-live', shown);
-            liveToggle.textContent = liveVisible ? 'Live-Lage ausblenden' : 'Live-Lage einblenden';
             if (!shown) clearDrones('');
             else if (appeared && map) map.resize();
         };
@@ -608,9 +608,8 @@
             ended = true;
             renderLive();
             weatherLine.hidden = true;
-            liveToggle.hidden = true;
             const text = 'Der Einsatz wurde auf einem anderen Gerät abgeschlossen. Lade die Seite neu.';
-            showMessage(live.hidden ? document.getElementById('page-message') : document.getElementById('live-message'), text);
+            showMessage(live.hidden || !live.open || document.body.classList.contains('side-closed') ? document.getElementById('page-message') : document.getElementById('live-message'), text);
         };
 
         const applyLive = (data, withDrones) => {
@@ -627,7 +626,6 @@
                     if (id && !mission() && !saving) setMission(id);
                 }).catch(() => { /* again at the next return to the page */ });
             }
-            liveVisible = data.live_visible;
             station = data.weather_station_id || '';
             renderLive();
             renderWeatherForm();
@@ -651,7 +649,7 @@
                 const withDrones = liveShown();
                 const data = await request(`/api/v1/live/${einsatzId}${withDrones ? '' : '?drones=0'}`, undefined, 35);
                 if (version === settingsVersion) applyLive(data, withDrones);
-                // Changed meanwhile, or just switched on by another device
+                // Changed meanwhile, or just opened
                 if (version !== settingsVersion || (liveShown() && !withDrones)) due = true;
             } catch (error) {
                 liveFailed(error.message);
@@ -673,21 +671,13 @@
             tick();
         };
 
-        liveToggle.addEventListener('click', async () => {
-            if (liveToggle.getAttribute('aria-disabled') === 'true') return;
-            const visible = !liveVisible;
-            const liveMessage = document.getElementById('live-message');
-            liveToggle.setAttribute('aria-disabled', 'true');
-            showMessage(liveMessage, '');
-            try {
-                await save('settings', { live_visible: visible });
-                liveVisible = visible;
-                renderLive();
-                if (visible) refresh();
-            } catch (error) {
-                showMessage(liveMessage, `Die Live-Lage wurde nicht ${visible ? 'eingeblendet' : 'ausgeblendet'}. ${error.message}`);
-            }
-            liveToggle.removeAttribute('aria-disabled');
+        live.addEventListener('toggle', () => {
+            // The browser also reports the state at the start
+            if (live.open === liveOpen) return;
+            liveOpen = live.open;
+            try { localStorage.setItem(LIVE_KEY, liveOpen ? '0' : '1'); } catch (error) { /* only for now */ }
+            renderLive();
+            if (liveShown()) refresh();
         });
 
         // -- Weather --

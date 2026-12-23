@@ -78,7 +78,6 @@ if (!$einsatz) {
 $einsatz_abgeschlossen = !empty($einsatz['endzeit']);
 $uavBosActive = $uavBosEnabled && !$einsatz_abgeschlossen;
 $missionLinked = $uavBosActive && !empty($einsatz['uavbos_mission_id']);
-$liveVisible = !empty($einsatz['live_visible']);
 $weatherStation = $uavBosActive ? (string)($einsatz['weather_station_id'] ?? '') : '';
 
 $personal = $einsatzModel->getPersonnel($einsatz_id);
@@ -244,7 +243,7 @@ $e = function ($text): string {
     </div>
     <?php endif; ?>
 
-    <div class="log-area<?= $missionLinked && $liveVisible ? ' with-live' : '' ?>" id="log-area">
+    <div class="log-area<?= $missionLinked ? ' with-live' : '' ?>" id="log-area">
     <?php if (!$einsatz_abgeschlossen): ?>
     <section class="card entry-card" aria-label="Neuer Eintrag">
         <form id="newEntryForm" class="entry" method="post" action="<?= $e($_SERVER['REQUEST_URI'] ?? '') ?>">
@@ -260,13 +259,10 @@ $e = function ($text): string {
     <?php if (!$einsatz_abgeschlossen): ?>
     <div class="side">
     <?php if ($uavBosActive): ?>
-    <section class="card live" id="live" aria-labelledby="live-title" data-visible="<?= $liveVisible ? '1' : '0' ?>" data-leaflet="<?= $e(getVersionedAsset('vendor/leaflet/leaflet.js')) ?>"<?= $missionLinked ? '' : ' hidden' ?>>
-        <div class="list-head live-head">
-            <h2 id="live-title">Live-Lage</h2>
-            <button type="button" class="btn btn-small" id="live-toggle"><?= $liveVisible ? 'Live-Lage ausblenden' : 'Live-Lage einblenden' ?></button>
-        </div>
+    <details class="card change live" id="live" open data-leaflet="<?= $e(getVersionedAsset('vendor/leaflet/leaflet.js')) ?>"<?= $missionLinked ? '' : ' hidden' ?>>
+        <summary>Live-Lage</summary>
         <p class="note note-stop message" id="live-message" role="alert" hidden></p>
-        <div class="live-body" id="live-body"<?= $liveVisible ? '' : ' hidden' ?>>
+        <div class="live-body" id="live-body">
             <p class="note note-air" id="live-note" hidden></p>
             <div id="live-map" role="region" aria-label="Karte mit Einsatzort und Drohnen"></div>
             <div class="live-cards" id="live-drones"></div>
@@ -274,7 +270,7 @@ $e = function ($text): string {
                 <span class="hint" id="live-time">Wird geladen…</span>
             </div>
         </div>
-    </section>
+    </details>
     <?php endif; ?>
 
     <details class="card change" id="streams" data-state="<?= $e(json_encode(['streams' => (new Stream())->getForEinsatz($einsatz_id), 'shared' => !empty($einsatz['streams_shared'])])) ?>">

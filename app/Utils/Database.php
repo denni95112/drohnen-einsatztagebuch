@@ -98,7 +98,6 @@ class Database {
         
         $this->addColumnIfMissing('einsatz', 'uavbos_mission_id', 'TEXT DEFAULT NULL');
         // Per operation: show the live map on the page of the log, use a weather station
-        $this->addColumnIfMissing('einsatz', 'live_visible', 'INTEGER NOT NULL DEFAULT 1');
         $this->addColumnIfMissing('einsatz', 'weather_station_id', 'TEXT DEFAULT NULL');
         // Show the streams also to viewers of the monitor link without login
         $this->addColumnIfMissing('einsatz', 'streams_shared', 'INTEGER NOT NULL DEFAULT 0');

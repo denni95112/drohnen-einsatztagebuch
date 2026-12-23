@@ -47,7 +47,6 @@ class LiveSituationService {
             ],
             'uavbos' => UavBosApiService::isEnabled(),
             'mission_linked' => !empty($einsatz['uavbos_mission_id']),
-            'live_visible' => !empty($einsatz['live_visible']),
             'weather_station_id' => $einsatz['weather_station_id'] ?: null,
             'drones' => [],
             'loading' => false,

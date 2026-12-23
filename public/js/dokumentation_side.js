@@ -47,7 +47,7 @@
     function stick() {
         const map = el('live-map');
         // Not while a section is open: the map would jump with every click
-        if (map && map.offsetHeight && !side.querySelector('details[open]')) {
+        if (map && map.offsetHeight && !side.querySelector('details[open]:not(#live)')) {
             const others = side.offsetHeight - map.offsetHeight;
             side.style.setProperty('--map-height', `${Math.max(220, Math.min(900, window.innerHeight - others - 2 * GAP))}px`);
         }

@@ -187,16 +187,13 @@ class UavBosController extends BaseController {
     }
 
     /**
-     * Settings of one operation, shared by all devices: live_visible (bool), weather_station_id (UUID or '')
+     * Settings of one operation, shared by all devices: weather_station_id (UUID or '')
      */
     public function saveSettings($einsatzId): void {
         $this->requireEnabled();
         $this->requireRunning($einsatzId);
         $data = $this->getRequestData();
         $changes = [];
-        if (array_key_exists('live_visible', $data)) {
-            $changes['live_visible'] = empty($data['live_visible']) ? 0 : 1;
-        }
         if (array_key_exists('weather_station_id', $data)) {
             $stationId = trim((string) $data['weather_station_id']);
             if ($stationId !== '' && !self::isUuid($stationId)) {
