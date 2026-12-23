@@ -608,6 +608,8 @@ $uavBosTokenSet = !in_array($uavBosConfig['api_token'] ?? '', ['', 'TOKEN'], tru
 $uavBosSwitchedOn = ($uavBosConfig['enabled'] ?? false) === true;
 $locationIqSet = !in_array($config['locationiq']['api_key'] ?? '', ['', 'YOUR_LOCATIONIQ_API_KEY'], true);
 $localDrones = (new Drohne())->getAllOrdered();
+// Saved keys are never sent to the browser, the dots only show that there is one
+$savedKey = ' placeholder="••••••••••••••••"';
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -732,10 +734,10 @@ $localDrones = (new Drohne())->getAllOrdered();
             <div class="field">
                 <label for="dashboard_api_token">API-Token</label>
                 <div class="admin-line">
-                    <input type="password" id="dashboard_api_token" name="dashboard_api_token" autocomplete="off" aria-describedby="dashboard-token-hint">
+                    <input type="password" id="dashboard_api_token" name="dashboard_api_token" autocomplete="off"<?= $dashboardApiTokenSet ? $savedKey : '' ?> aria-describedby="dashboard-token-hint">
                     <button type="button" id="dashboard-api-token-toggle" class="btn" aria-label="Token anzeigen">Anzeigen</button>
                 </div>
-                <p class="hint" id="dashboard-token-hint"><?= $dashboardApiTokenSet ? 'Leer lassen, um den gespeicherten Token zu behalten.' : 'Du erstellst ihn im Flug- und Dienstbuch unter Verwaltung, API-Tokens.' ?></p>
+                <p class="hint" id="dashboard-token-hint"><?= $dashboardApiTokenSet ? 'Ein Token ist gespeichert. Leer lassen, um ihn zu behalten.' : 'Du erstellst ihn im Flug- und Dienstbuch unter Verwaltung, API-Tokens.' ?></p>
             </div>
             <div class="actions">
                 <button type="submit" name="save_dashboard_api" class="btn btn-primary">Verbindung speichern</button>
@@ -761,13 +763,13 @@ $localDrones = (new Drohne())->getAllOrdered();
             </div>
             <div class="field">
                 <label for="uavbos_api_token">API-Key</label>
-                <input type="password" id="uavbos_api_token" name="uavbos_api_token" autocomplete="off" aria-describedby="uavbos-token-hint">
-                <p class="hint" id="uavbos-token-hint"><?= $uavBosTokenSet ? 'Gespeichert. Leer lassen, um ihn zu behalten.' : 'Nötige Rechte: missions:read, missions:export, devices:read, telemetry:read, flightbooks:read.' ?></p>
+                <input type="password" id="uavbos_api_token" name="uavbos_api_token" autocomplete="off"<?= $uavBosTokenSet ? $savedKey : '' ?> aria-describedby="uavbos-token-hint">
+                <p class="hint" id="uavbos-token-hint"><?= $uavBosTokenSet ? 'Ein Key ist gespeichert. Leer lassen, um ihn zu behalten.' : 'Nötige Rechte: missions:read, missions:export, devices:read, telemetry:read, flightbooks:read.' ?></p>
             </div>
             <div class="field">
                 <label for="locationiq_api_key">LocationIQ-Key für die Karte im PDF (optional)</label>
-                <input type="password" id="locationiq_api_key" name="locationiq_api_key" autocomplete="off" aria-describedby="locationiq-hint">
-                <p class="hint" id="locationiq-hint"><?= $locationIqSet ? 'Gespeichert. Leer lassen, um ihn zu behalten.' : 'Ohne Key enthält das PDF keine Karte. Mit Key wird die Flugroute an LocationIQ übertragen.' ?></p>
+                <input type="password" id="locationiq_api_key" name="locationiq_api_key" autocomplete="off"<?= $locationIqSet ? $savedKey : '' ?> aria-describedby="locationiq-hint">
+                <p class="hint" id="locationiq-hint"><?= $locationIqSet ? 'Ein Key ist gespeichert. Leer lassen, um ihn zu behalten.' : 'Ohne Key enthält das PDF keine Karte. Mit Key ruft die App den Kartenausschnitt bei LocationIQ ab, die Flugwege selbst werden nicht übertragen.' ?></p>
             </div>
             <div class="actions">
                 <button type="submit" name="save_uavbos_api" class="btn">Verbindung speichern</button>

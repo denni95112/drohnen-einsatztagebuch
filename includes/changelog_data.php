@@ -6,6 +6,26 @@
 
 $changelog = [
     [
+        'version' => '1.1.7',
+        'date' => '2026-12-23',
+        'changes' => [
+            'Verwaltung: Punkte im Feld zeigen, dass ein Token oder Key gespeichert ist',
+            'UAV-BOS: „Verbindung testen“ prüft alle nötigen Rechte des API-Keys und nennt fehlende',
+            'UAV-BOS: Flugwege werden nicht mehr an LocationIQ übertragen, nur noch der Kartenausschnitt',
+            'UAV-BOS: Status, Priorität und Zuordnung stehen im PDF auf Deutsch',
+        ],
+        'bugfixes' => [
+            'UAV-BOS: Die Karte im PDF zeigte bei mehreren Drohnen nur einen Teil der Flugwege',
+            'UAV-BOS: Die Flugroute enthielt auch die Wege von Helfern, Fahrzeugen und Fernsteuerungen',
+            'UAV-BOS: Bei Missionen mit mehr als 100 Geräten konnten Drohnen fehlen, Gast-Drohnen fehlten im PDF immer',
+            'UAV-BOS: Fehlende Rechte für die Flughöhen wurden nicht gemeldet',
+            'UAV-BOS: Ohne Zugriff auf die Flugbücher fehlten im PDF alle Missionsdaten',
+        ],
+        'new_features' => [
+            'Einsatzbericht (PDF) neu gestaltet: Logo, Einsatzdauer, deutsche Datumsangaben, übersichtliche Tabellen und Seitenzahlen; laufende Einsätze sind als vorläufig gekennzeichnet',
+        ]
+    ],
+    [
         'version' => '1.1.6',
         'date' => '2026-12-23',
         'changes' => [
