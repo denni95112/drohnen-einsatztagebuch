@@ -7,7 +7,7 @@
 $changelog = [
     [
         'version' => '1.1.5',
-        'date' => '2026-12-22',
+        'date' => '2026-12-23',
         'changes' => [
             'Nach dem Update ist eine erneute Anmeldung nötig. Früher geteilte Lese-Links und QR-Codes sind ungültig',
             'Abgeschlossene Einsätze können nicht mehr geändert werden (außer der Einsatznummer)',
