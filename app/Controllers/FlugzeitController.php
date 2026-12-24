@@ -19,8 +19,8 @@ class FlugzeitController extends BaseController {
     }
 
     /**
-     * PUT /api/v1/flugzeit/drones: { drones: [{ device_id, name, level, title, text }], valid_seconds }
-     * Always all drones that fly. An empty list: none is in the air.
+     * PUT /api/v1/flugzeit/drones: { drones: [{ device_id, name, level, title, text }], unseen, valid_seconds }
+     * Always all drones that fly. An empty list: none is in the air, or with unseen: nobody knows.
      */
     public function drones(): void {
         $this->requireToken('PUT');
@@ -28,7 +28,7 @@ class FlugzeitController extends BaseController {
         if (!is_array($data) || !is_array($data['drones'] ?? null)) {
             $this->error('drones fehlt', 'VALIDATION_ERROR', 422);
         }
-        FlightTimeService::saveStates(array_filter($data['drones'], 'is_array'), (int)($data['valid_seconds'] ?? 60));
+        FlightTimeService::saveStates(array_filter($data['drones'], 'is_array'), !empty($data['unseen']), (int)($data['valid_seconds'] ?? 60));
         $this->success();
     }
 

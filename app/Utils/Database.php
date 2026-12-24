@@ -145,8 +145,12 @@ class Database {
             name TEXT NOT NULL,
             level TEXT NOT NULL,
             title TEXT NOT NULL,
-            text TEXT NOT NULL,
-            valid_until INTEGER NOT NULL
+            text TEXT NOT NULL
+        )");
+        $this->db->exec("CREATE TABLE IF NOT EXISTS flight_time_report (
+            id INTEGER PRIMARY KEY,
+            valid_until INTEGER NOT NULL,
+            unseen INTEGER NOT NULL
         )");
         
         // Its log entries, so that none is written twice

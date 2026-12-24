@@ -9,13 +9,17 @@ use PDO;
 
 /**
  * Interface for "Drohnen Flugzeit Kalkulation", the program that calculates when a drone has to turn round.
- * It reports all flying drones every 10 seconds. Everything it reports ends by itself, and if the reports
- * stop during a flight, that is said, too: silence must not look like all is well.
+ * It reports all flying drones every 10 seconds, also that none is flying. Everything it reports ends by itself, and if the
+ * reports stop during a flight, that is said, too: silence must not look like all is well.
  */
 class FlightTimeService {
-    private const LEVELS = ['alarm', 'warning', 'normal', 'grey'];
-    private const SILENCE_SHOWN = 900; // seconds
+    private const LEVELS = ['alarm', 'warning', 'grey', 'normal'];
     private const MAX_DRONES = 50;
+    private const LONGEST_FLIGHT = 5400; // seconds. A start without a landing that is older was forgotten
+    private const SILENCE_SHOWN = 1800; // without a start in the log
+    private const NOTICED_AFTER = 120; // so long a drone may be in the air until the program sees it
+    private const PROGRAM = 'Flugzeit-Kalkulation';
+    private const FALLBACK = 'Es gelten Controller und Umkehrkarte';
 
     public static function isEnabled(): bool {
         return self::tokenHash() !== '';
@@ -43,19 +47,21 @@ class FlightTimeService {
      * Replaces what is known about all flying drones.
      *
      * @param array<int, mixed> $drones [{ device_id, name, level, title, text }]
+     * @param bool $unseen the program can not see whether a drone is flying
      */
-    public static function saveStates(array $drones, int $validSeconds): void {
+    public static function saveStates(array $drones, bool $unseen, int $validSeconds): void {
         $db = Database::getInstance()->getConnection();
         $validUntil = time() + max(10, min(300, $validSeconds));
         $db->exec('BEGIN IMMEDIATE');
         try {
+            $db->prepare('INSERT OR REPLACE INTO flight_time_report (id, valid_until, unseen) VALUES (1, ?, ?)')->execute([$validUntil, (int)$unseen]);
             $db->exec('DELETE FROM flight_time_state');
-            $insert = $db->prepare('INSERT OR REPLACE INTO flight_time_state (device_id, name, level, title, text, valid_until) VALUES (?, ?, ?, ?, ?, ?)');
+            $insert = $db->prepare('INSERT OR REPLACE INTO flight_time_state (device_id, name, level, title, text) VALUES (?, ?, ?, ?, ?)');
             foreach (array_slice($drones, 0, self::MAX_DRONES) as $drone) {
                 $deviceId = self::text($drone['device_id'] ?? '', 64);
                 $level = $drone['level'] ?? '';
                 if ($deviceId !== '' && in_array($level, self::LEVELS, true)) {
-                    $insert->execute([$deviceId, self::text($drone['name'] ?? '', 60) ?: 'Drohne', $level, self::text($drone['title'] ?? '', 100), self::text($drone['text'] ?? '', 100), $validUntil]);
+                    $insert->execute([$deviceId, self::text($drone['name'] ?? '', 60) ?: 'Drohne', $level, self::text($drone['title'] ?? '', 100), self::text($drone['text'] ?? '', 100)]);
                 }
             }
             $db->exec('COMMIT');
@@ -71,7 +77,8 @@ class FlightTimeService {
     }
 
     /**
-     * What the crew of this operation has to know.
+     * What the crew of this operation has to know. Hints for a drone appear in all running operations, with its name: whether
+     * it belongs to this one is only a guess, and an alarm must not get lost.
      *
      * @param array<string, mixed> $einsatz
      * @return array<int, array{name: string, level: string, title: string, text: string}>
@@ -80,28 +87,54 @@ class FlightTimeService {
         if (!empty($einsatz['endzeit']) || !self::isEnabled()) {
             return [];
         }
+        $db = Database::getInstance()->getConnection();
         $now = time();
-        $stmt = Database::getInstance()->getConnection()->prepare('SELECT * FROM flight_time_state WHERE valid_until > ? ORDER BY name');
-        $stmt->execute([$now - self::SILENCE_SHOWN]);
-        $running = null;
+        $report = $db->query('SELECT valid_until, unseen FROM flight_time_report')->fetch(PDO::FETCH_ASSOC) ?: ['valid_until' => 0, 'unseen' => 0];
+        $states = $db->query('SELECT * FROM flight_time_state')->fetchAll(PDO::FETCH_ASSOC);
+        $flights = self::getFlightsFromLog((int)$einsatz['id']);
+        $started = array_filter($flights, static function (array $flight) use ($now): bool {
+            return $flight['landed_at'] === null && $now - $flight['started_at'] < self::LONGEST_FLIGHT;
+        });
         $hints = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $state) {
-            $silent = (int)$state['valid_until'] < $now;
-            if (!$silent && !in_array($state['level'], ['alarm', 'warning'], true)) {
-                continue;
+        $add = static function (string $name, string $level, string $title, string $text) use (&$hints): void {
+            $hints[] = ['name' => $name, 'level' => $level, 'title' => $title, 'text' => $text];
+        };
+        if ((int)$report['valid_until'] >= $now) {
+            foreach ($states as $state) {
+                if ($state['level'] !== 'normal') {
+                    $add($state['name'], $state['level'], $state['title'], $state['text']);
+                }
             }
-            $running = $running ?? self::getRunning();
-            $own = self::findOperation($state['device_id'], $state['name'], $running);
-            // One that belongs to no operation is shown in all, it must not get lost
-            if ($own !== null && (int)$own['id'] !== (int)$einsatz['id']) {
-                continue;
+            if ($report['unseen'] && $started !== []) {
+                $add(self::PROGRAM, 'grey', 'Zurzeit kommen keine Messwerte', self::FALLBACK);
+            } elseif (!$report['unseen']) {
+                $reported = array_map('strtolower', array_column($states, 'device_id'));
+                foreach ($started as $name => $flight) {
+                    $device = self::getAssignedDevice((string)$name);
+                    if ($device !== '' && !in_array($device, $reported, true) && $now - $flight['started_at'] > self::NOTICED_AFTER) {
+                        $add((string)$name, 'grey', self::PROGRAM . ' sieht diese Drohne nicht', self::FALLBACK);
+                    }
+                }
             }
-            $alarm = $state['level'] === 'alarm';
-            $hints[] = $silent ? [
-                'name' => $state['name'], 'level' => $alarm ? 'alarm' : 'grey',
-                'title' => $alarm ? 'Zuletzt: ' . $state['title'] : 'Flugzeit-Kalkulation meldet sich nicht mehr',
-                'text' => 'Es gelten Controller und Umkehrkarte',
-            ] : ['name' => $state['name'], 'level' => $state['level'], 'title' => $state['title'], 'text' => $state['text']];
+        } else {
+            $lastReport = (int)$report['valid_until'] - 60;
+            $waiting = false;
+            foreach ($states as $state) {
+                $entered = self::findInLog($state['device_id'], $state['name'], $flights);
+                $flight = $entered === null ? null : $flights[$entered];
+                $isOver = $flight === null || $flight['started_at'] > $now ? $now - $lastReport > self::SILENCE_SHOWN
+                    : ($flight['landed_at'] !== null && $flight['landed_at'] > $lastReport) || $now - $flight['started_at'] >= self::LONGEST_FLIGHT;
+                if ($isOver) {
+                    continue;
+                }
+                $waiting = true;
+                if ($state['level'] === 'alarm') {
+                    $add($state['name'], 'alarm', 'Zuletzt: ' . $state['title'], self::FALLBACK);
+                }
+            }
+            if ($waiting || $started !== []) {
+                $add(self::PROGRAM, 'grey', 'Es kommen keine Meldungen', self::FALLBACK);
+            }
         }
         // Alarms first
         $order = array_flip(self::LEVELS);
@@ -111,49 +144,68 @@ class FlightTimeService {
         return $hints;
     }
 
-    /** @return array<int, array<string, mixed>> running operations with "air" = flights that are entered as started and not as landed */
+    /** @return array<int, array<string, mixed>> running operations, the newest first, with "air" = flights without a landing */
     private static function getRunning(): array {
         $operations = Database::getInstance()->getConnection()->query("SELECT * FROM einsatz WHERE endzeit IS NULL OR endzeit = '' ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+        $now = time();
         foreach ($operations as &$operation) {
-            $operation['air'] = self::getFlightsFromLog((int)$operation['id']);
+            $operation['air'] = array_filter(self::getFlightsFromLog((int)$operation['id']), static function (array $flight) use ($now): bool {
+                return $flight['landed_at'] === null && $now - $flight['started_at'] < self::LONGEST_FLIGHT;
+            });
         }
         return $operations;
     }
 
     /**
-     * The entries for take-off and landing are written by the page of the operation, always in the same form.
+     * The last flight of every drone. The entries for take-off and landing are written by the page of the operation, always in
+     * the same form.
      *
-     * @return array<string, array{battery: string, started_at: string}> name of the drone => flight
+     * @return array<string, array{battery: string, started_at: int, landed_at: int|null}> name of the drone => flight
      */
     private static function getFlightsFromLog(int $einsatzId): array {
-        $air = [];
+        $flights = [];
         foreach ((new Dokumentation())->getByEinsatzId($einsatzId, 'ASC') as $entry) {
             if (!preg_match('/^(.+?) mit Pilot .*? und Co-Pilot .*? ist mit Akku (.*) (gestartet|gelandet)\./su', (string)$entry['text'], $match)) {
                 continue;
             }
+            $time = (int)strtotime((string)$entry['zeitpunkt']);
+            // In the night of the change to winter time an hour exists twice
+            if ($time > time() + 60) {
+                $time -= 3600;
+            }
             if ($match[3] === 'gestartet') {
-                $air[$match[1]] = ['battery' => trim($match[2]), 'started_at' => (string)$entry['zeitpunkt']];
-            } else {
-                unset($air[$match[1]]);
+                $flights[$match[1]] = ['battery' => trim($match[2]), 'started_at' => $time, 'landed_at' => null];
+            } elseif (isset($flights[$match[1]])) {
+                $flights[$match[1]]['landed_at'] = $time;
             }
         }
-        return $air;
+        return $flights;
+    }
+
+    /** @return string device of UAV-BOS assigned in the settings, lower case, or '' */
+    private static function getAssignedDevice(string $name): string {
+        return self::getAssigned()[$name] ?? '';
+    }
+
+    /** @return array<string, string> name of the drone => device */
+    private static function getAssigned(): array {
+        static $assigned = null;
+        if ($assigned === null) {
+            $assigned = array_map('strtolower', array_filter(array_map('strval', array_column((new Drohne())->getAllOrdered(), 'uavbos_device_id', 'name'))));
+        }
+        return $assigned;
     }
 
     /**
      * Name in the log for a drone of UAV-BOS or null
      *
-     * @param array<string, mixed> $operation from getRunning()
+     * @param array<string, mixed> $flights name of the drone => anything
      */
-    private static function findInLog(string $deviceId, string $name, array $operation): ?string {
-        static $assigned = null;
-        if ($assigned === null) {
-            $assigned = array_column((new Drohne())->getAllOrdered(), 'uavbos_device_id', 'name');
-        }
-        foreach (array_keys($operation['air']) as $entered) {
+    private static function findInLog(string $deviceId, string $name, array $flights): ?string {
+        foreach (array_keys($flights) as $entered) {
             $entered = (string)$entered;
-            $device = (string)($assigned[$entered] ?? '');
-            if ($device !== '' ? strcasecmp($device, $deviceId) === 0 : mb_strtolower($entered) === mb_strtolower($name)) {
+            $device = self::getAssignedDevice($entered);
+            if ($device !== '' ? $device === strtolower($deviceId) : mb_strtolower($entered) === mb_strtolower($name)) {
                 return $entered;
             }
         }
@@ -166,7 +218,7 @@ class FlightTimeService {
      */
     private static function findOperation(string $deviceId, string $name, array $running): ?array {
         foreach ($running as $operation) {
-            if (self::findInLog($deviceId, $name, $operation) !== null) {
+            if (self::findInLog($deviceId, $name, $operation['air']) !== null) {
                 return $operation;
             }
         }
@@ -186,7 +238,7 @@ class FlightTimeService {
         $stmt = Database::getInstance()->getConnection()->prepare('SELECT value FROM uavbos_cache WHERE cache_key = ?');
         $stmt->execute(['devices:' . $missionId]);
         $devices = json_decode((string)$stmt->fetchColumn(), true);
-        return is_array($devices) ? array_map('strtolower', array_filter(array_map('strval', array_column($devices, 'id')))) : [];
+        return is_array($devices) ? array_map('strtolower', array_filter(array_map('strval', array_column($devices['value'] ?? [], 'id')))) : [];
     }
 
     /**
@@ -206,7 +258,7 @@ class FlightTimeService {
         }
         foreach ($states as $deviceId => $name) {
             foreach ($running as $operation) {
-                $entered = self::findInLog((string)$deviceId, (string)$name, $operation);
+                $entered = self::findInLog((string)$deviceId, (string)$name, $operation['air']);
                 if ($entered !== null) {
                     $flights[(string)$deviceId] = $operation['air'][$entered];
                     unset($open[$operation['id'] . '|' . $entered]);
@@ -214,14 +266,20 @@ class FlightTimeService {
                 }
             }
         }
-        // Other names in both programs: clear only if one flight is entered and one drone is in the air
-        $unknown = array_diff(array_map('strval', array_keys($states)), array_map('strval', array_keys($flights)));
+        // Other names in both programs: clear only if one flight is entered and one drone is in the air, both without an assignment
+        $assigned = self::getAssigned();
+        $open = array_filter($open, static function (string $key) use ($assigned): bool {
+            return !isset($assigned[explode('|', $key, 2)[1]]);
+        }, ARRAY_FILTER_USE_KEY);
+        $unknown = array_filter(array_diff(array_map('strval', array_keys($states)), array_map('strval', array_keys($flights))), static function (string $device) use ($assigned): bool {
+            return !in_array(strtolower($device), $assigned, true);
+        });
         if (count($open) === 1 && count($unknown) === 1) {
             $flights[reset($unknown)] = reset($open);
         }
         $result = [];
         foreach ($flights as $deviceId => $flight) {
-            $result[] = ['device_id' => (string)$deviceId, 'battery' => $flight['battery'] !== '' ? $flight['battery'] : null, 'started_at' => date('c', (int)strtotime($flight['started_at']))];
+            $result[] = ['device_id' => (string)$deviceId, 'battery' => $flight['battery'] !== '' ? $flight['battery'] : null, 'started_at' => gmdate('c', $flight['started_at'])];
         }
         return $result;
     }
