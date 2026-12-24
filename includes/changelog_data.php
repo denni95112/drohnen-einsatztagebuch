@@ -28,6 +28,7 @@ $changelog = [
             'Live-Lage im Einsatz: Karte mit Drohnen, Höhe, Akku und Restflugzeit, einklappbar; auf breiten Monitoren als eigene, einklappbare Spalte',
             'Lagemonitor: eigene Vollbildseite für Fernseher, Einsatzleitwagen oder Handy, mit eigenem Link und QR-Code teilbar. Karte, Protokoll und einzelne Streams sind pro Einsatz wählbar, mit dem Abschluss des Einsatzes ist er gesperrt',
             'Livestreams: Freigabe-Links (z. B. aus UAV-BOS) fest in der Verwaltung oder pro Einsatz hinterlegen, Anzeige im Einsatz und im Lagemonitor',
+            'Schnittstelle für das Programm „Drohnen Flugzeit Kalkulation“: Hinweise zur Umkehr im laufenden Einsatz und auf dem Lagemonitor. Einrichten unter „Verwaltung“ mit einem eigenen Token',
             'Wetterstation einbeziehen (pro Einsatz wählbar): Wetter im Protokoll beim Einschalten und bei jedem Start, Übersicht im PDF',
         ]
     ],

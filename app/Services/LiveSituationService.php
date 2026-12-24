@@ -53,6 +53,7 @@ class LiveSituationService {
             'error' => null,
             'weather' => null,
             'weather_loading' => false,
+            'hints' => FlightTimeService::getHints($einsatz),
             'streams' => $running && ($withStreams || !empty($einsatz['streams_shared']))
                 ? (new Stream())->getForEinsatz((int) $einsatz['id']) : [],
             'entries' => array_map(static function (array $entry): array {

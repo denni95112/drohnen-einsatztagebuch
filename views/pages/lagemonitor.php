@@ -50,9 +50,11 @@ if (!$hasToken && !$loggedIn) {
     <link rel="stylesheet" href="<?= getVersionedAsset('css/live_map.css') ?>">
     <link rel="stylesheet" href="<?= getVersionedAsset('css/streams.css') ?>">
     <link rel="stylesheet" href="<?= getVersionedAsset('css/lagemonitor.css') ?>">
+    <link rel="stylesheet" href="<?= getVersionedAsset('css/flugzeit.css') ?>">
     <script src="<?= getVersionedAsset('vendor/leaflet/leaflet.js') ?>" defer></script>
     <script src="<?= getVersionedAsset('js/live_map.js') ?>" defer></script>
     <script src="<?= getVersionedAsset('js/streams.js') ?>" defer></script>
+    <script src="<?= getVersionedAsset('js/flugzeit.js') ?>" defer></script>
     <script src="<?= getVersionedAsset('js/lagemonitor.js') ?>" defer></script>
     <?php endif; ?>
 </head>
@@ -88,6 +90,7 @@ if (!$hasToken && !$loggedIn) {
     </div>
 </header>
 <p class="note note-stop" id="monitor-alert" role="alert" hidden></p>
+<div class="turn-hints" id="monitor-hints" role="alert" hidden></div>
 
 <main class="monitor-idle" id="monitor-idle">
     <p class="num monitor-clock" data-clock hidden></p>

@@ -1,0 +1,8 @@
+/* When does a drone have to turn round? The same colours as in "Drohnen Flugzeit Kalkulation" */
+.turn-hints { display: grid; gap: 8px; }
+.turn-hint { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; padding: 12px 18px; border-radius: var(--radius-s); overflow-wrap: anywhere; }
+.turn-hint strong { font-size: 1.35em; line-height: 1.25; }
+.turn-hint span { font-weight: 500; }
+.turn-alarm { background: #8F1A12; color: #fff; }
+.turn-warning { background: #FFC400; color: #1A1400; }
+.monitor .turn-hints { margin: 12px 16px 0; }
