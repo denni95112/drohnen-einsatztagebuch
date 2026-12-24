@@ -25,6 +25,7 @@ return [
     //     'api_url' => 'https://customer-api.beta.uav-bos.de', // without /v1
     //     'api_token' => 'lic_live_...',
     // ],
+    // 'flight_time_token_hash' => '', // set in "Verwaltung", for the program "Drohnen Flugzeit Kalkulation"
     // LocationIQ (optional): map with the flight route in the PDF
     // 'locationiq' => ['api_key' => 'YOUR_LOCATIONIQ_API_KEY'],
 ];

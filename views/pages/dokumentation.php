@@ -6,6 +6,7 @@ require_once dirname(__DIR__, 2) . '/bootstrap.php';
 
 use App\Services\AuthService;
 use App\Services\DashboardApiService;
+use App\Services\FlightTimeService;
 use App\Services\MonitorService;
 use App\Services\UavBosApiService;
 use App\Models\Einsatz;
@@ -139,6 +140,7 @@ $e = function ($text): string {
     <link rel="stylesheet" href="<?= getVersionedAsset('css/live_map.css') ?>">
     <?php endif; ?>
     <?php if (!$einsatz_abgeschlossen): ?><link rel="stylesheet" href="<?= getVersionedAsset('css/streams.css') ?>"><?php endif; ?>
+    <?php if (!$einsatz_abgeschlossen && FlightTimeService::isEnabled()): ?><link rel="stylesheet" href="<?= getVersionedAsset('css/flugzeit.css') ?>"><?php endif; ?>
     <link rel="stylesheet" href="<?= getVersionedAsset('css/dokumentation.css') ?>">
 </head>
 <body<?= $einsatz_abgeschlossen ? '' : ' class="has-side"' ?> data-einsatz-id="<?= $einsatz_id ?>" data-dashboard-enabled="<?= $dashboardEnabled ? '1' : '0' ?>" data-start-day="<?= $startDay ?>" data-uavbos-mission="<?= $missionLinked ? $e($einsatz['uavbos_mission_id']) : '' ?>">
@@ -184,6 +186,10 @@ $e = function ($text): string {
             </div>
         <?php endif; ?>
     </header>
+
+    <?php if (!$einsatz_abgeschlossen && FlightTimeService::isEnabled()): ?>
+    <div class="turn-hints" id="turn-hints" role="alert" hidden></div>
+    <?php endif; ?>
 
     <?php if (!$einsatz_abgeschlossen):
         $lockedPilots = [];
@@ -467,6 +473,7 @@ $e = function ($text): string {
 
 <?php if (!$einsatz_abgeschlossen): ?><script src="<?= getVersionedAsset('js/dokumentation_side.js') ?>"></script><?php endif; ?>
 <script src="<?= getVersionedAsset('js/dokumentation.js') ?>"></script>
+<?php if (!$einsatz_abgeschlossen && FlightTimeService::isEnabled()): ?><script src="<?= getVersionedAsset('js/flugzeit.js') ?>"></script><?php endif; ?>
 <?php if (!$einsatz_abgeschlossen): ?>
 <script src="<?= getVersionedAsset('js/streams.js') ?>"></script>
 <script src="<?= getVersionedAsset('js/dokumentation_streams.js') ?>"></script>

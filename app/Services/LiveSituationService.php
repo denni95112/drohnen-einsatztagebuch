@@ -53,6 +53,7 @@ class LiveSituationService {
             'error' => null,
             'weather' => null,
             'weather_loading' => false,
+            'hints' => [],
             'streams' => $running && ($withStreams || !empty($einsatz['streams_shared']))
                 ? (new Stream())->getForEinsatz((int) $einsatz['id']) : [],
             'entries' => array_map(static function (array $entry): array {
@@ -61,6 +62,7 @@ class LiveSituationService {
         ];
         // After the operation nobody may follow the drones any more
         if (!$running || !$result['uavbos']) {
+            $result['hints'] = FlightTimeService::getHints($einsatz);
             return $result;
         }
         if ($result['mission_linked'] && $withDrones) {
@@ -74,6 +76,8 @@ class LiveSituationService {
             $result['weather'] = $weather['value'];
             $result['weather_loading'] = $weather['loading'];
         }
+        // At the end: UAV-BOS can take half a minute, an alarm must not be that old
+        $result['hints'] = FlightTimeService::getHints($einsatz);
         return $result;
     }
 

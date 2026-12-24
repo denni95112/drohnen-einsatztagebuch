@@ -7,8 +7,8 @@
 // Load autoloader
 require_once dirname(__DIR__) . '/app/autoload.php';
 
-// Start session
-if (session_status() === PHP_SESSION_NONE) {
+// Start session. Requests with the token of the flight time program come every 10 seconds and need none
+if (session_status() === PHP_SESSION_NONE && empty($_SERVER['HTTP_X_API_KEY'])) {
     session_start();
 }
 
@@ -23,7 +23,8 @@ use App\Controllers\{
     UavBosController,
     LiveController,
     StreamsController,
-    MonitorController
+    MonitorController,
+    FlugzeitController
 };
 
 use App\Middleware\CSRFMiddleware;
@@ -136,6 +137,15 @@ $routes = [
         'routes' => [
             '{id}' => 'show',
             '{id}/save' => 'save'
+        ]
+    ],
+    'flugzeit' => [
+        'controller' => FlugzeitController::class,
+        'routes' => [
+            'flights' => 'flights',
+            'drones' => 'drones',
+            'entries' => 'entries',
+            'hints' => 'hints'
         ]
     ]
 ];
@@ -280,7 +290,8 @@ if (!$method || !method_exists($controllerClass, $method)) {
 }
 
 // The login has no session yet. Logout is harmless and also used as a link.
-if ($resource !== 'auth') {
+// The flight time interface has its own token and ignores the login, except for reading hints.
+if ($resource !== 'auth' && $resource !== 'flugzeit') {
     CSRFMiddleware::handle();
 }
 

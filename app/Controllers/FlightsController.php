@@ -14,6 +14,8 @@ class FlightsController extends BaseController {
      */
     public function create() {
         AuthMiddleware::handle();
+        // The other program can be slow. Other requests of this browser must not wait for it
+        session_write_close();
         
         if ($this->getMethod() !== 'POST') {
             $this->error('Method not allowed', 'METHOD_NOT_ALLOWED', 405);

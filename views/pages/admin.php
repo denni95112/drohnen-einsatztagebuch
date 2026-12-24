@@ -8,6 +8,7 @@ use App\Models\Drohne;
 use App\Models\Stream;
 use App\Services\AuthService;
 use App\Services\DashboardApiService;
+use App\Services\FlightTimeService;
 use App\Services\UavBosApiService;
 use App\Utils\Database;
 use App\Utils\HttpTransport;
@@ -512,6 +513,17 @@ if (isset($_POST['delete_stream'])) {
     exit;
 }
 
+if (isset($_POST['create_flight_time_token']) || isset($_POST['delete_flight_time_token'])) {
+    require_once dirname(__DIR__, 2) . '/utils.php';
+    $token = isset($_POST['create_flight_time_token']) ? FlightTimeService::createToken() : '';
+    if (updateConfig('flight_time_token_hash', $token === '' ? '' : FlightTimeService::hashToken($token))) {
+        // Only its hash is stored, so it can be shown just once
+        $_SESSION['flight_time_token'] = $token;
+        header("Location: /public/index.php?page=admin&success=" . ($token === '' ? 'flugzeit_aus' : 'flugzeit_an') . '#flugzeit');
+        exit;
+    }
+}
+
 if (isset($_POST['save_beta_updates'])) {
     require_once dirname(__DIR__, 2) . '/utils.php';
     if (updateConfig('beta_updates', !empty($_POST['beta_updates']))) {
@@ -677,6 +689,8 @@ $savedKey = ' placeholder="••••••••••••••••"';
             "einheit_geaendert" => "Der Name der Einheit wurde geändert.",
             "stream_gespeichert" => "Der Stream wurde gespeichert. Er steht jetzt in jedem laufenden Einsatz.",
             "stream_geloescht" => "Der Stream wurde entfernt.",
+            "flugzeit_an" => "Das neue Token gilt ab sofort. Du findest es unter „Flugzeit-Kalkulation“.",
+            "flugzeit_aus" => "Die Schnittstelle für die Flugzeit-Kalkulation ist abgeschaltet.",
             "beta_an" => "Beta-Versionen werden jetzt als Update angeboten.",
             "beta_aus" => "Es werden nur noch fertige Versionen als Update angeboten.",
             "passwort_geaendert" => "Das Admin-Passwort wurde geändert.",
@@ -850,6 +864,26 @@ $savedKey = ' placeholder="••••••••••••••••"';
     </section>
 
     <!-- Live streams -->
+    <section class="card pad stack" id="flugzeit">
+        <h2>Flugzeit-Kalkulation</h2>
+        <p class="sub">Das Programm „Drohnen Flugzeit Kalkulation“ rechnet, wann eine Drohne umkehren muss. Mit dem Token zeigt es Hinweise im laufenden Einsatz und auf dem Lagemonitor, schreibt auf Wunsch ins Protokoll und liest, welcher Akku beim Start eingetragen wurde.</p>
+        <?php
+        $newFlightTimeToken = (string)($_SESSION['flight_time_token'] ?? '');
+        unset($_SESSION['flight_time_token']);
+        if ($newFlightTimeToken !== ''): ?>
+        <div class="field">
+            <label for="flight-time-token">Neues Token</label>
+            <input type="text" id="flight-time-token" value="<?= htmlspecialchars($newFlightTimeToken) ?>" readonly onfocus="this.select()">
+            <p class="hint">Trage es jetzt in der Flugzeit-Kalkulation unter „Einstellungen“ ein. Es wird nur dieses eine Mal angezeigt.</p>
+        </div>
+        <?php endif; ?>
+        <form method="post" action="<?= $adminUrl ?>" class="actions">
+            <?= csrfField() ?>
+            <button type="submit" name="create_flight_time_token" class="btn"<?= FlightTimeService::isEnabled() ? ' onclick="return confirm(\'Das bisherige Token gilt dann nicht mehr. Neues Token erzeugen?\')"' : '' ?>><?= FlightTimeService::isEnabled() ? 'Neues Token erzeugen' : 'Token erzeugen' ?></button>
+            <?php if (FlightTimeService::isEnabled()): ?><button type="submit" name="delete_flight_time_token" class="btn">Schnittstelle abschalten</button><?php endif; ?>
+        </form>
+    </section>
+
     <section class="card pad stack" id="streams">
         <h2>Livestreams</h2>
         <p class="sub">Feste Links stehen in jedem laufenden Einsatz und im Lagemonitor. Weitere Links kannst du im Einsatz selbst hinzufügen.</p>

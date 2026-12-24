@@ -139,6 +139,26 @@ class Database {
             url TEXT NOT NULL
         )");
         
+        // Reports of "Drohnen Flugzeit Kalkulation" about flying drones, see FlightTimeService
+        $this->db->exec("CREATE TABLE IF NOT EXISTS flight_time_state (
+            device_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            level TEXT NOT NULL,
+            title TEXT NOT NULL,
+            text TEXT NOT NULL
+        )");
+        $this->db->exec("CREATE TABLE IF NOT EXISTS flight_time_report (
+            id INTEGER PRIMARY KEY,
+            valid_until INTEGER NOT NULL,
+            unseen INTEGER NOT NULL
+        )");
+        
+        // Its log entries, so that none is written twice
+        $this->db->exec("CREATE TABLE IF NOT EXISTS flight_time_entry (
+            entry_key TEXT PRIMARY KEY,
+            created_at INTEGER NOT NULL
+        )");
+        
         // Answers of UAV-BOS, shared by all viewers
         $this->db->exec("CREATE TABLE IF NOT EXISTS uavbos_cache (
             cache_key TEXT PRIMARY KEY,

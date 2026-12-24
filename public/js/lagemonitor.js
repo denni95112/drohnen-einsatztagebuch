@@ -1,4 +1,4 @@
-/* global LiveMap, Streams */
+/* global LiveMap, Streams, TurnHints */
 /*
  * Situation monitor. Runs for days on a TV: every request ends, every state recovers
  * by itself, and data that is no longer refreshed is shown as old.
@@ -165,6 +165,7 @@
         failedTiles.clear();
         byId('monitor-map').replaceChildren();
         Streams.sync(byId('monitor-streams'), []);
+        TurnHints.render(byId('monitor-hints'), []);
         byId('monitor-state').hidden = true;
         byId('monitor-title').textContent = 'Lagemonitor';
         byId('monitor-subtitle').textContent = unitName;
@@ -210,6 +211,7 @@
             failedTiles.clear();
             map = LiveMap.create(box);
         }
+        TurnHints.render(byId('monitor-hints'), answer.hints || []);
         renderSources();
         renderSituation();
         if (logChanged) renderEntries();
