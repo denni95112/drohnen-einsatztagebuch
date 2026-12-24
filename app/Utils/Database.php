@@ -147,6 +147,8 @@ class Database {
             title TEXT NOT NULL,
             text TEXT NOT NULL
         )");
+        // When it was reported the last time
+        $this->addColumnIfMissing('flight_time_state', 'reported_at', 'INTEGER NOT NULL DEFAULT 0');
         $this->db->exec("CREATE TABLE IF NOT EXISTS flight_time_report (
             id INTEGER PRIMARY KEY,
             valid_until INTEGER NOT NULL,

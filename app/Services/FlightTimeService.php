@@ -55,13 +55,18 @@ class FlightTimeService {
         $db->exec('BEGIN IMMEDIATE');
         try {
             $db->prepare('INSERT OR REPLACE INTO flight_time_report (id, valid_until, unseen) VALUES (1, ?, ?)')->execute([$validUntil, (int)$unseen]);
-            $db->exec('DELETE FROM flight_time_state');
-            $insert = $db->prepare('INSERT OR REPLACE INTO flight_time_state (device_id, name, level, title, text) VALUES (?, ?, ?, ?, ?)');
+            // Without measured values the last ones stay: an alarm does not end because the program was started again
+            if ($unseen) {
+                $db->prepare('UPDATE flight_time_state SET reported_at = ? WHERE reported_at >= ?')->execute([$validUntil - 1, $validUntil]);
+            } else {
+                $db->exec('DELETE FROM flight_time_state');
+            }
+            $insert = $db->prepare('INSERT OR REPLACE INTO flight_time_state (device_id, name, level, title, text, reported_at) VALUES (?, ?, ?, ?, ?, ?)');
             foreach (array_slice($drones, 0, self::MAX_DRONES) as $drone) {
                 $deviceId = self::text($drone['device_id'] ?? '', 64);
                 $level = $drone['level'] ?? '';
                 if ($deviceId !== '' && in_array($level, self::LEVELS, true)) {
-                    $insert->execute([$deviceId, self::text($drone['name'] ?? '', 60) ?: 'Drohne', $level, self::text($drone['title'] ?? '', 100), self::text($drone['text'] ?? '', 100)]);
+                    $insert->execute([$deviceId, self::text($drone['name'] ?? '', 60) ?: 'Drohne', $level, self::text($drone['title'] ?? '', 100), self::text($drone['text'] ?? '', 100), $validUntil]);
                 }
             }
             $db->exec('COMMIT');
@@ -99,41 +104,36 @@ class FlightTimeService {
         $add = static function (string $name, string $level, string $title, string $text) use (&$hints): void {
             $hints[] = ['name' => $name, 'level' => $level, 'title' => $title, 'text' => $text];
         };
-        if ((int)$report['valid_until'] >= $now) {
-            foreach ($states as $state) {
+        $lastReport = (int)$report['valid_until'];
+        $isReporting = $lastReport >= $now;
+        $waiting = false;
+        foreach ($states as $state) {
+            // Every state holds the end of validity of the report in which it was
+            if ($isReporting && (int)$state['reported_at'] === $lastReport) {
                 if ($state['level'] !== 'normal') {
                     $add($state['name'], $state['level'], $state['title'], $state['text']);
                 }
+                continue;
             }
-            if ($report['unseen'] && $started !== []) {
-                $add(self::PROGRAM, 'grey', 'Zurzeit kommen keine Messwerte', self::FALLBACK);
-            } elseif (!$report['unseen']) {
-                $reported = array_map('strtolower', array_column($states, 'device_id'));
-                foreach ($started as $name => $flight) {
-                    $device = self::getAssignedDevice((string)$name);
-                    if ($device !== '' && !in_array($device, $reported, true) && $now - $flight['started_at'] > self::NOTICED_AFTER) {
-                        $add((string)$name, 'grey', self::PROGRAM . ' sieht diese Drohne nicht', self::FALLBACK);
-                    }
-                }
+            if (self::isOver($state, $flights, $now)) {
+                continue;
+            }
+            $waiting = true;
+            if ($state['level'] === 'alarm') {
+                $add($state['name'], 'alarm', 'Zuletzt: ' . $state['title'], self::FALLBACK);
+            }
+        }
+        if (!$isReporting || $report['unseen']) {
+            if ($waiting || $started !== []) {
+                $add(self::PROGRAM, 'grey', $isReporting ? 'Zurzeit kommen keine Messwerte' : 'Es kommen keine Meldungen', self::FALLBACK);
             }
         } else {
-            $lastReport = (int)$report['valid_until'] - 60;
-            $waiting = false;
-            foreach ($states as $state) {
-                $entered = self::findInLog($state['device_id'], $state['name'], $flights);
-                $flight = $entered === null ? null : $flights[$entered];
-                $isOver = $flight === null || $flight['started_at'] > $now ? $now - $lastReport > self::SILENCE_SHOWN
-                    : ($flight['landed_at'] !== null && $flight['landed_at'] > $lastReport) || $now - $flight['started_at'] >= self::LONGEST_FLIGHT;
-                if ($isOver) {
-                    continue;
+            $reported = array_map('strtolower', array_column($states, 'device_id'));
+            foreach ($started as $name => $flight) {
+                $device = self::getAssignedDevice((string)$name);
+                if ($device !== '' && !in_array($device, $reported, true) && $now - $flight['started_at'] > self::NOTICED_AFTER) {
+                    $add((string)$name, 'grey', self::PROGRAM . ' sieht diese Drohne nicht', self::FALLBACK);
                 }
-                $waiting = true;
-                if ($state['level'] === 'alarm') {
-                    $add($state['name'], 'alarm', 'Zuletzt: ' . $state['title'], self::FALLBACK);
-                }
-            }
-            if ($waiting || $started !== []) {
-                $add(self::PROGRAM, 'grey', 'Es kommen keine Meldungen', self::FALLBACK);
             }
         }
         // Alarms first
@@ -142,6 +142,26 @@ class FlightTimeService {
             return [$order[$a['level']], $a['name']] <=> [$order[$b['level']], $b['name']];
         });
         return $hints;
+    }
+
+    /**
+     * Can a drone that is no longer reported not be in the air any more?
+     *
+     * @param array<string, mixed> $state
+     * @param array<string, array{battery: string, started_at: int, landed_at: int|null}> $flights
+     */
+    private static function isOver(array $state, array $flights, int $now): bool {
+        $lastSeen = (int)$state['reported_at'] - 60;
+        $entered = self::findInLog($state['device_id'], $state['name'], $flights);
+        $flight = $entered === null ? null : $flights[$entered];
+        if ($flight !== null && $flight['landed_at'] !== null && $flight['landed_at'] > $lastSeen) {
+            return true;
+        }
+        // An older entry says nothing about the flight that was reported
+        if ($flight === null || $flight['landed_at'] !== null || $lastSeen - $flight['started_at'] >= self::LONGEST_FLIGHT) {
+            return $now - $lastSeen > self::SILENCE_SHOWN;
+        }
+        return $now - $flight['started_at'] >= self::LONGEST_FLIGHT;
     }
 
     /** @return array<int, array<string, mixed>> running operations, the newest first, with "air" = flights without a landing */
